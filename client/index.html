@@ -1,0 +1,176 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover"
+    />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <meta name="theme-color" content="#ff7b7b" />
+    <link rel="manifest" href="/manifest.webmanifest" />
+    <link rel="icon" type="image/svg+xml" href="/icon.svg" />
+    <title>情侣分手厨房</title>
+  </head>
+  <body>
+    <div id="app">
+      <!-- Portrait orientation guard -->
+      <div id="portrait-guard" class="portrait-guard">
+        <div class="portrait-card">
+          <div class="rotate-icon">📱↻</div>
+          <h2>请将手机横过来</h2>
+          <p>横屏双手操控小厨师，手感最丝滑！</p>
+          <button id="dismiss-portrait-btn" class="btn-ghost-sm">竖屏继续预览</button>
+        </div>
+      </div>
+
+      <!-- Toast banner -->
+      <div id="toast" class="toast hidden"></div>
+
+      <!-- Home Screen -->
+      <section id="screen-home" class="screen screen-panel">
+        <header class="brand-header">
+          <h1>🍳 情侣分手厨房</h1>
+          <p>双人实时联机 · 默契与翻车齐飞的手机厨房大作战</p>
+          <span id="conn-badge" class="conn-badge offline">连接服务器中…</span>
+        </header>
+
+        <div class="home-grid">
+          <div class="card profile-card">
+            <div class="profile-top">
+              <div id="chef-preview" class="chef-preview">
+                <div class="mini-hat" id="preview-hat">👨‍🍳</div>
+                <div class="mini-face">
+                  <span>•</span><span>•</span>
+                </div>
+              </div>
+              <div class="profile-inputs">
+                <label class="field-label" for="nickname-input">你的厨师昵称</label>
+                <input id="nickname-input" type="text" maxlength="12" placeholder="主厨一号" />
+              </div>
+            </div>
+
+            <div class="picker-row">
+              <span class="field-label">围裙颜色</span>
+              <div id="color-picker" class="swatch-row"></div>
+            </div>
+
+            <div class="picker-row">
+              <span class="field-label">可爱头饰</span>
+              <div id="hat-picker" class="chip-row"></div>
+            </div>
+          </div>
+
+          <div class="card action-card">
+            <button id="btn-create-room" class="btn-primary btn-lg">🏠 创建双人厨房</button>
+            <div class="divider"><span>或者加入对象的房间</span></div>
+            <div class="join-row">
+              <input
+                id="room-code-input"
+                type="text"
+                maxlength="4"
+                placeholder="输入4位房间号"
+                autocomplete="off"
+              />
+              <button id="btn-join-room" class="btn-secondary">加入</button>
+            </div>
+            <p class="tiny-hint">💡 电脑也能用 WASD + 空格 + Shift + 1~5 一起玩</p>
+          </div>
+        </div>
+      </section>
+
+      <!-- Waiting Lobby Screen -->
+      <section id="screen-lobby" class="screen screen-panel hidden">
+        <header class="lobby-header">
+          <div class="room-pill">
+            房间号 <strong id="lobby-room-code">----</strong>
+          </div>
+          <button id="btn-copy-link" class="btn-secondary btn-sm">🔗 复制邀请链接</button>
+          <button id="btn-leave-room" class="btn-ghost-sm">退出房间</button>
+        </header>
+
+        <div class="lobby-body">
+          <div id="lobby-players" class="players-row"></div>
+
+          <div class="levels-section">
+            <div class="section-title">选择厨房关卡（全部开放 · 本地记录最高星级）</div>
+            <div id="level-list" class="level-list"></div>
+          </div>
+        </div>
+
+        <footer class="lobby-footer">
+          <button id="btn-ready" class="btn-secondary">✅ 准备</button>
+          <button id="btn-start-match" class="btn-primary">🔥 开始双人营业</button>
+          <button id="btn-start-solo" class="btn-warm">🧑‍🍳 单人练习（双厨切换）</button>
+        </footer>
+      </section>
+
+      <!-- In-Game Screen -->
+      <section id="screen-game" class="screen screen-game hidden">
+        <canvas id="game-canvas"></canvas>
+
+        <!-- Left half floating joystick capture zone -->
+        <div id="joystick-zone" class="joystick-zone"></div>
+
+        <!-- Top HUD -->
+        <div class="hud-top">
+          <div id="hud-orders" class="hud-orders"></div>
+          <div class="hud-status">
+            <div class="hud-pill hud-timer" id="hud-timer">03:00</div>
+            <div class="hud-pill hud-score">
+              <span id="hud-score">0</span> 分
+              <span id="hud-combo" class="combo-tag hidden">🔥x1</span>
+            </div>
+            <button id="btn-mute" class="hud-icon-btn" title="音效开关">🔊</button>
+            <button id="btn-game-exit" class="hud-icon-btn" title="返回大厅">✕</button>
+          </div>
+        </div>
+
+        <!-- Right-side mobile controls -->
+        <div class="hud-controls">
+          <div id="emote-bar" class="emote-bar"></div>
+          <button id="btn-switch-chef" class="btn-switch-chef hidden">🔄 切换厨师</button>
+          <div class="action-buttons">
+            <button id="btn-dash-throw" class="circle-btn btn-dash">
+              <span class="btn-icon" id="dash-icon">💨</span>
+              <span class="btn-text" id="dash-label">冲刺</span>
+            </button>
+            <button id="btn-interact" class="circle-btn btn-interact">
+              <span class="btn-icon" id="interact-icon">✋</span>
+              <span class="btn-text" id="interact-label">交互</span>
+            </button>
+          </div>
+        </div>
+
+        <!-- Disconnect Pause / Resuming Overlay -->
+        <div id="pause-overlay" class="modal-backdrop hidden">
+          <div class="modal-card">
+            <div class="modal-emoji" id="pause-emoji">⏸️</div>
+            <h2 id="pause-title">等待对方回到厨房…</h2>
+            <p id="pause-desc">整局已自动暂停，不会糊锅着火</p>
+            <div class="countdown-big" id="pause-countdown">30s</div>
+            <button id="btn-end-early" class="btn-ghost-sm">提前结束本局</button>
+          </div>
+        </div>
+
+        <!-- Post-Round Results Modal -->
+        <div id="results-overlay" class="modal-backdrop hidden">
+          <div class="modal-card results-card">
+            <div id="results-easter-egg" class="easter-egg hidden">✨ 神仙默契搭档 ✨</div>
+            <h2 id="results-level-title">营业结束！</h2>
+            <div id="results-stars" class="stars-row">☆☆☆</div>
+            <div id="results-score-line" class="score-summary"></div>
+            <div id="results-players" class="results-players"></div>
+            <div class="results-actions">
+              <button id="btn-rematch" class="btn-primary">🔥 再来一局</button>
+              <button id="btn-switch-level" class="btn-secondary">🗺️ 换一关</button>
+            </div>
+          </div>
+        </div>
+      </section>
+    </div>
+
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>

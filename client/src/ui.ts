@@ -1,0 +1,523 @@
+import {
+  DISH_RECIPES,
+  EMOTE_DEFS,
+  INGREDIENT_META,
+  LEVELS,
+  type ApronColor,
+  type ChefAppearance,
+  type DishComponent,
+  type EmoteId,
+  type GameSnapshot,
+  type HatStyle,
+  type MatchSummary,
+  type RoomState,
+} from '@couple-kitchen/shared';
+
+const PROFILE_KEY = 'ck_player_profile';
+const STARS_KEY = 'ck_level_stars';
+
+const COLORS: ApronColor[] = ['#ff7b7b', '#6ec6ff', '#ffd166', '#95d5b2', '#c792ea', '#ff9f68'];
+
+const HATS: Array<{ id: HatStyle; icon: string; label: string }> = [
+  { id: 'chef_hat', icon: '👨‍🍳', label: '厨师帽' },
+  { id: 'cat_ears', icon: '🐱', label: '猫耳' },
+  { id: 'bear_ears', icon: '🐻', label: '熊耳' },
+  { id: 'bow', icon: '🎀', label: '蝴蝶结' },
+];
+
+const COMP_LABELS: Record<DishComponent, string> = {
+  bun: '面包',
+  nori: '海苔',
+  lettuce_chopped: '切生菜',
+  tomato_chopped: '切番茄',
+  salmon_chopped: '切三文鱼',
+  cucumber_chopped: '切黄瓜',
+  patty_cooked: '煎肉饼',
+  rice_cooked: '米饭',
+  stir_fry_tomato_egg: '炒番茄蛋',
+  tomato_egg_soup: '蛋花汤',
+  tomato_beef_hotpot: '番茄肥牛',
+  mushroom_shrimp_hotpot: '菌菇虾滑',
+  deluxe_hotpot: '全家福锅',
+};
+
+export interface PlayerProfile {
+  nickname: string;
+  appearance: ChefAppearance;
+}
+
+export interface UIHandlers {
+  onCreateRoom: (profile: PlayerProfile) => void;
+  onJoinRoom: (code: string, profile: PlayerProfile) => void;
+  onSelectLevel: (levelId: number) => void;
+  onToggleReady: () => void;
+  onStartMatch: (soloPractice: boolean) => void;
+  onLeaveRoom: () => void;
+  onEndEarly: () => void;
+  onReturnToLobby: () => void;
+  onRematch: () => void;
+  onToggleMute: () => boolean;
+  onEmote: (id: EmoteId) => void;
+  onInteractTouch: () => void;
+  onDashThrowTouch: () => void;
+  onSwitchChefTouch: () => void;
+}
+
+function el<T extends HTMLElement>(id: string): T {
+  const node = document.getElementById(id);
+  if (!node) throw new Error(`Missing DOM element #${id}`);
+  return node as T;
+}
+
+function bindInstantTouch(button: HTMLElement, fn: () => void): void {
+  let handledTouch = false;
+  button.addEventListener(
+    'touchstart',
+    (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      handledTouch = true;
+      fn();
+    },
+    { passive: false }
+  );
+  button.addEventListener('click', (e) => {
+    if (handledTouch) {
+      handledTouch = false;
+      e.preventDefault();
+      return;
+    }
+    fn();
+  });
+}
+
+export class UIController {
+  private handlers: UIHandlers;
+  private profile: PlayerProfile;
+  private toastTimer: number | null = null;
+  private lastRoom: RoomState | null = null;
+  private localSeat: 0 | 1 = 0;
+
+  // Cached HUD refs
+  private screenHome = el<HTMLElement>('screen-home');
+  private screenLobby = el<HTMLElement>('screen-lobby');
+  private screenGame = el<HTMLElement>('screen-game');
+  private connBadge = el<HTMLElement>('conn-badge');
+  private toastEl = el<HTMLElement>('toast');
+  private roomCodeInput = el<HTMLInputElement>('room-code-input');
+  private nicknameInput = el<HTMLInputElement>('nickname-input');
+  private hudOrders = el<HTMLElement>('hud-orders');
+  private hudTimer = el<HTMLElement>('hud-timer');
+  private hudScore = el<HTMLElement>('hud-score');
+  private hudCombo = el<HTMLElement>('hud-combo');
+  private btnMute = el<HTMLButtonElement>('btn-mute');
+  private btnSwitchChef = el<HTMLButtonElement>('btn-switch-chef');
+  private btnDashThrow = el<HTMLButtonElement>('btn-dash-throw');
+  private dashIcon = el<HTMLElement>('dash-icon');
+  private dashLabel = el<HTMLElement>('dash-label');
+  private interactLabel = el<HTMLElement>('interact-label');
+  private pauseOverlay = el<HTMLElement>('pause-overlay');
+  private pauseTitle = el<HTMLElement>('pause-title');
+  private pauseDesc = el<HTMLElement>('pause-desc');
+  private pauseCountdown = el<HTMLElement>('pause-countdown');
+  private btnEndEarly = el<HTMLButtonElement>('btn-end-early');
+  private resultsOverlay = el<HTMLElement>('results-overlay');
+
+  constructor(handlers: UIHandlers, initialMuted: boolean) {
+    this.handlers = handlers;
+    this.profile = this.loadProfile();
+    this.btnMute.textContent = initialMuted ? '🔇' : '🔊';
+    this.setupHome();
+    this.setupLobby();
+    this.setupGameControls();
+  }
+
+  getProfile(): PlayerProfile {
+    this.profile.nickname = this.nicknameInput.value.trim() || '主厨一号';
+    this.saveProfile();
+    return {
+      nickname: this.profile.nickname,
+      appearance: { ...this.profile.appearance },
+    };
+  }
+
+  setRoomCodeInput(code: string): void {
+    this.roomCodeInput.value = code.toUpperCase();
+  }
+
+  private loadProfile(): PlayerProfile {
+    try {
+      const raw = localStorage.getItem(PROFILE_KEY);
+      if (raw) {
+        const parsed = JSON.parse(raw) as PlayerProfile;
+        if (parsed.nickname && parsed.appearance?.color && parsed.appearance?.hat) {
+          return parsed;
+        }
+      }
+    } catch {
+      // ignore
+    }
+    return { nickname: '主厨一号', appearance: { color: '#ff7b7b', hat: 'chef_hat' } };
+  }
+
+  private saveProfile(): void {
+    try {
+      localStorage.setItem(PROFILE_KEY, JSON.stringify(this.profile));
+    } catch {
+      // ignore
+    }
+  }
+
+  private loadStars(): Record<number, number> {
+    try {
+      const raw = localStorage.getItem(STARS_KEY);
+      return raw ? (JSON.parse(raw) as Record<number, number>) : {};
+    } catch {
+      return {};
+    }
+  }
+
+  private saveBestStars(levelId: number, stars: number): void {
+    const map = this.loadStars();
+    if ((map[levelId] ?? 0) < stars) {
+      map[levelId] = stars;
+      try {
+        localStorage.setItem(STARS_KEY, JSON.stringify(map));
+      } catch {
+        // ignore
+      }
+    }
+  }
+
+  showToast(message: string): void {
+    this.toastEl.textContent = message;
+    this.toastEl.classList.remove('hidden');
+    if (this.toastTimer !== null) clearTimeout(this.toastTimer);
+    this.toastTimer = window.setTimeout(() => {
+      this.toastEl.classList.add('hidden');
+      this.toastTimer = null;
+    }, 2600);
+  }
+
+  setConnected(connected: boolean): void {
+    this.connBadge.textContent = connected ? '● 已连接联机服务' : '○ 重连服务器中…';
+    this.connBadge.classList.toggle('online', connected);
+    this.connBadge.classList.toggle('offline', !connected);
+  }
+
+  private setupHome(): void {
+    this.nicknameInput.value = this.profile.nickname;
+    this.nicknameInput.addEventListener('change', () => {
+      this.profile.nickname = this.nicknameInput.value.trim() || '主厨一号';
+      this.saveProfile();
+    });
+
+    const colorContainer = el<HTMLElement>('color-picker');
+    const hatContainer = el<HTMLElement>('hat-picker');
+    const preview = el<HTMLElement>('chef-preview');
+    const previewHat = el<HTMLElement>('preview-hat');
+
+    const renderPickers = () => {
+      preview.style.background = this.profile.appearance.color;
+      previewHat.textContent = HATS.find((h) => h.id === this.profile.appearance.hat)?.icon ?? '👨‍🍳';
+
+      colorContainer.innerHTML = '';
+      for (const color of COLORS) {
+        const btn = document.createElement('button');
+        btn.className = `color-swatch ${this.profile.appearance.color === color ? 'selected' : ''}`;
+        btn.style.background = color;
+        btn.addEventListener('click', () => {
+          this.profile.appearance.color = color;
+          this.saveProfile();
+          renderPickers();
+        });
+        colorContainer.appendChild(btn);
+      }
+
+      hatContainer.innerHTML = '';
+      for (const h of HATS) {
+        const btn = document.createElement('button');
+        btn.className = `hat-chip ${this.profile.appearance.hat === h.id ? 'selected' : ''}`;
+        btn.textContent = `${h.icon} ${h.label}`;
+        btn.addEventListener('click', () => {
+          this.profile.appearance.hat = h.id;
+          this.saveProfile();
+          renderPickers();
+        });
+        hatContainer.appendChild(btn);
+      }
+    };
+    renderPickers();
+
+    el<HTMLButtonElement>('btn-create-room').addEventListener('click', () => {
+      this.handlers.onCreateRoom(this.getProfile());
+    });
+
+    el<HTMLButtonElement>('btn-join-room').addEventListener('click', () => {
+      const code = this.roomCodeInput.value.trim().toUpperCase();
+      if (code.length !== 4) {
+        this.showToast('请输入 4 位房间号');
+        return;
+      }
+      this.handlers.onJoinRoom(code, this.getProfile());
+    });
+
+    el<HTMLButtonElement>('dismiss-portrait-btn').addEventListener('click', () => {
+      el<HTMLElement>('portrait-guard').classList.add('dismissed');
+    });
+  }
+
+  private setupLobby(): void {
+    el<HTMLButtonElement>('btn-copy-link').addEventListener('click', async () => {
+      if (!this.lastRoom) return;
+      const url = `${window.location.origin}/?room=${this.lastRoom.code}`;
+      try {
+        await navigator.clipboard.writeText(url);
+        this.showToast('链接已复制，快发给对象！');
+      } catch {
+        this.showToast(`邀请房间号：${this.lastRoom.code}`);
+      }
+    });
+
+    el<HTMLButtonElement>('btn-leave-room').addEventListener('click', () => {
+      this.handlers.onLeaveRoom();
+      this.showHome();
+    });
+
+    el<HTMLButtonElement>('btn-ready').addEventListener('click', () => this.handlers.onToggleReady());
+    el<HTMLButtonElement>('btn-start-match').addEventListener('click', () => this.handlers.onStartMatch(false));
+    el<HTMLButtonElement>('btn-start-solo').addEventListener('click', () => this.handlers.onStartMatch(true));
+  }
+
+  private setupGameControls(): void {
+    const emoteBar = el<HTMLElement>('emote-bar');
+    emoteBar.innerHTML = '';
+    for (const id of [1, 2, 3, 4, 5] as EmoteId[]) {
+      const def = EMOTE_DEFS[id];
+      const btn = document.createElement('button');
+      btn.className = 'emote-btn';
+      btn.title = def.text;
+      btn.textContent = def.icon;
+      bindInstantTouch(btn, () => this.handlers.onEmote(id));
+      emoteBar.appendChild(btn);
+    }
+
+    bindInstantTouch(el<HTMLButtonElement>('btn-interact'), () => this.handlers.onInteractTouch());
+    bindInstantTouch(this.btnDashThrow, () => this.handlers.onDashThrowTouch());
+    bindInstantTouch(this.btnSwitchChef, () => this.handlers.onSwitchChefTouch());
+
+    this.btnMute.addEventListener('click', () => {
+      const muted = this.handlers.onToggleMute();
+      this.btnMute.textContent = muted ? '🔇' : '🔊';
+    });
+
+    el<HTMLButtonElement>('btn-game-exit').addEventListener('click', () => {
+      this.handlers.onReturnToLobby();
+    });
+
+    this.btnEndEarly.addEventListener('click', () => {
+      this.handlers.onEndEarly();
+    });
+
+    el<HTMLButtonElement>('btn-rematch').addEventListener('click', () => {
+      this.resultsOverlay.classList.add('hidden');
+      this.handlers.onRematch();
+    });
+
+    el<HTMLButtonElement>('btn-switch-level').addEventListener('click', () => {
+      this.resultsOverlay.classList.add('hidden');
+      this.handlers.onReturnToLobby();
+    });
+  }
+
+  showHome(): void {
+    this.lastRoom = null;
+    this.screenHome.classList.remove('hidden');
+    this.screenLobby.classList.add('hidden');
+    this.screenGame.classList.add('hidden');
+    this.pauseOverlay.classList.add('hidden');
+    this.resultsOverlay.classList.add('hidden');
+  }
+
+  renderRoom(room: RoomState, localSeat: 0 | 1): void {
+    this.lastRoom = room;
+    this.localSeat = localSeat;
+
+    if (room.phase === 'lobby') {
+      this.screenHome.classList.add('hidden');
+      this.screenLobby.classList.remove('hidden');
+      this.screenGame.classList.add('hidden');
+      this.pauseOverlay.classList.add('hidden');
+      this.resultsOverlay.classList.add('hidden');
+      this.renderLobbyContent(room, localSeat);
+      return;
+    }
+
+    this.screenHome.classList.add('hidden');
+    this.screenLobby.classList.add('hidden');
+    this.screenGame.classList.remove('hidden');
+
+    if (room.phase === 'paused') {
+      this.pauseOverlay.classList.remove('hidden');
+      this.pauseTitle.textContent = `等待 ${room.disconnectedName ?? '对方'} 回到厨房…`;
+      this.pauseDesc.textContent = '整局已自动暂停，不会糊锅着火';
+      this.pauseCountdown.textContent = `${Math.ceil(room.pauseRemainingSec)}s`;
+      this.btnEndEarly.classList.remove('hidden');
+    } else if (room.phase === 'resuming') {
+      this.pauseOverlay.classList.remove('hidden');
+      this.pauseTitle.textContent = '对方已归队！准备继续营业';
+      this.pauseDesc.textContent = '握好锅铲，马上恢复厨房节奏';
+      this.pauseCountdown.textContent = `${Math.max(1, Math.ceil(room.resumeCountdownSec))}`;
+      this.btnEndEarly.classList.add('hidden');
+    } else {
+      this.pauseOverlay.classList.add('hidden');
+    }
+  }
+
+  private renderLobbyContent(room: RoomState, localSeat: 0 | 1): void {
+    el<HTMLElement>('lobby-room-code').textContent = room.code;
+
+    const playersWrap = el<HTMLElement>('lobby-players');
+    playersWrap.innerHTML = '';
+    for (const seat of [0, 1] as const) {
+      const p = room.players.find((pl) => pl.seat === seat);
+      const card = document.createElement('div');
+      if (!p) {
+        card.className = 'player-slot empty';
+        card.textContent = '等待另一半加入房间…（可先点下方单人练习）';
+      } else {
+        const hatIcon = HATS.find((h) => h.id === p.appearance.hat)?.icon ?? '👨‍🍳';
+        card.className = 'player-slot';
+        card.innerHTML = `
+          <div class="slot-avatar" style="background:${p.appearance.color}">${hatIcon}</div>
+          <div class="slot-info">
+            <div class="slot-name">${p.nickname}${p.seat === room.hostSeat ? ' 👑' : ''}${p.seat === localSeat ? ' (你)' : ''}</div>
+          </div>
+          <span class="ready-tag ${p.ready ? 'ready' : 'wait'}">${p.ready ? '已准备' : '未准备'}</span>
+        `;
+      }
+      playersWrap.appendChild(card);
+    }
+
+    const starsMap = this.loadStars();
+    const levelList = el<HTMLElement>('level-list');
+    levelList.innerHTML = '';
+    const isHost = localSeat === room.hostSeat;
+    for (const lvl of LEVELS) {
+      const best = starsMap[lvl.id] ?? 0;
+      const starStr = '★'.repeat(best) + '☆'.repeat(3 - best);
+      const card = document.createElement('button');
+      card.className = `level-card ${room.levelId === lvl.id ? 'selected' : ''}`;
+      card.innerHTML = `
+        <div class="level-card-top">
+          <span>${lvl.id}. ${lvl.name}</span>
+          <span class="level-stars">${starStr}</span>
+        </div>
+        <div class="level-sub">${lvl.subtitle}</div>
+      `;
+      card.addEventListener('click', () => {
+        if (isHost) this.handlers.onSelectLevel(lvl.id);
+        else this.showToast('由房主切换关卡哦');
+      });
+      levelList.appendChild(card);
+    }
+
+    const me = room.players.find((p) => p.seat === localSeat);
+    const btnReady = el<HTMLButtonElement>('btn-ready');
+    btnReady.textContent = me?.ready ? '↩ 取消准备' : '✅ 准备';
+
+    const btnStart = el<HTMLButtonElement>('btn-start-match');
+    const bothReady = room.players.length === 2 && room.players.every((p) => p.ready && p.connected);
+    btnStart.disabled = !isHost || !bothReady;
+    btnStart.textContent = isHost ? '🔥 开始双人营业' : '等待房主开局';
+
+    const btnSolo = el<HTMLButtonElement>('btn-start-solo');
+    btnSolo.classList.toggle('hidden', !isHost || room.players.length >= 2);
+  }
+
+  renderHud(snapshot: GameSnapshot, localSeat: 0 | 1): void {
+    const mins = Math.floor(snapshot.timeRemaining / 60);
+    const secs = Math.floor(snapshot.timeRemaining % 60);
+    this.hudTimer.textContent = `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
+    this.hudTimer.classList.toggle('urgent', snapshot.timeRemaining <= 20);
+
+    this.hudScore.textContent = String(snapshot.score);
+    if (snapshot.combo >= 2) {
+      this.hudCombo.textContent = `🔥x${snapshot.combo}`;
+      this.hudCombo.classList.remove('hidden');
+    } else {
+      this.hudCombo.classList.add('hidden');
+    }
+
+    this.btnSwitchChef.classList.toggle('hidden', !snapshot.soloMode);
+
+    const activeSeat = snapshot.soloMode ? snapshot.activeSoloChef : localSeat;
+    const chef = snapshot.chefs[activeSeat];
+    this.interactLabel.textContent = chef.interactHint || '交互';
+
+    const canThrow =
+      chef.holding?.kind === 'ingredient' &&
+      (chef.holding.state === 'raw' || chef.holding.state === 'chopped');
+    this.btnDashThrow.classList.toggle('throw-mode', canThrow);
+    this.dashIcon.textContent = canThrow ? '🎯' : '💨';
+    this.dashLabel.textContent = canThrow
+      ? `扔${INGREDIENT_META[chef.holding!.kind === 'ingredient' ? chef.holding!.ingredient : 'tomato'].label}`
+      : '冲刺';
+
+    // Render order cards
+    this.hudOrders.innerHTML = '';
+    for (const ord of snapshot.orders) {
+      const recipe = DISH_RECIPES[ord.dishId];
+      const pct = Math.max(0, Math.min(100, (ord.timeRemaining / ord.maxTime) * 100));
+      const barColor = pct > 50 ? '#2ec4b6' : pct > 25 ? '#ffbe0b' : '#ff595e';
+      const reqText = recipe.requiredItems.map((c) => COMP_LABELS[c]).join(' + ');
+      const card = document.createElement('div');
+      card.className = 'order-card';
+      card.innerHTML = `
+        <div class="order-name">${recipe.name}</div>
+        <div class="order-reqs">${reqText}</div>
+        <div class="order-bar-bg">
+          <div class="order-bar-fill" style="width:${pct}%;background:${barColor}"></div>
+        </div>
+      `;
+      this.hudOrders.appendChild(card);
+    }
+  }
+
+  showResults(summary: MatchSummary): void {
+    this.saveBestStars(summary.levelId, summary.stars);
+    this.resultsOverlay.classList.remove('hidden');
+
+    const egg = el<HTMLElement>('results-easter-egg');
+    if (summary.duoEasterEggTitle) {
+      egg.textContent = `✨ ${summary.duoEasterEggTitle} ✨`;
+      egg.classList.remove('hidden');
+    } else {
+      egg.classList.add('hidden');
+    }
+
+    el<HTMLElement>('results-level-title').textContent = `${summary.levelName} · 营业结算`;
+    el<HTMLElement>('results-stars').textContent = '★'.repeat(summary.stars) + '☆'.repeat(3 - summary.stars);
+    el<HTMLElement>('results-score-line').textContent =
+      `总分 ${summary.score} ｜ 出餐 ${summary.ordersCompleted} 单 ｜ 漏单 ${summary.ordersMissed} ｜ 最高连击 x${Math.max(1, summary.maxCombo)}`;
+
+    const wrap = el<HTMLElement>('results-players');
+    wrap.innerHTML = '';
+    for (const p of summary.players) {
+      const card = document.createElement('div');
+      card.className = 'result-player-card';
+      card.innerHTML = `
+        <div class="slot-name">${p.nickname}</div>
+        <div class="badge-pill">${p.badge.icon} ${p.badge.title}</div>
+        <div class="result-stats">
+          ${p.badge.description}<br/>
+          出餐 ${p.stats.dishesServed} · 切菜 ${p.stats.chops} · 传菜 ${p.stats.throwsCaught} · 互撞 ${p.stats.bumps} · 着火 ${p.stats.firesCaused}
+        </div>
+      `;
+      wrap.appendChild(card);
+    }
+
+    const isHost = this.lastRoom ? this.localSeat === this.lastRoom.hostSeat : true;
+    el<HTMLButtonElement>('btn-rematch').disabled = !isHost;
+  }
+}
