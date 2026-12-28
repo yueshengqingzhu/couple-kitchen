@@ -70,25 +70,28 @@ function el<T extends HTMLElement>(id: string): T {
 }
 
 function bindInstantTouch(button: HTMLElement, fn: () => void): void {
-  let handledTouch = false;
+  let suppressClickUntil = 0;
   button.addEventListener(
     'touchstart',
     (e) => {
       e.preventDefault();
       e.stopPropagation();
-      handledTouch = true;
+      suppressClickUntil = Date.now() + 400;
       fn();
     },
     { passive: false }
   );
   button.addEventListener('click', (e) => {
-    if (handledTouch) {
-      handledTouch = false;
+    if (Date.now() < suppressClickUntil) {
       e.preventDefault();
       return;
     }
     fn();
   });
+}
+
+function safeColor(color: string): string {
+  return COLORS.includes(color as ApronColor) ? color : '#ff7b7b';
 }
 
 export class UIController {
@@ -320,7 +323,6 @@ export class UIController {
     });
 
     el<HTMLButtonElement>('btn-rematch').addEventListener('click', () => {
-      this.resultsOverlay.classList.add('hidden');
       this.handlers.onRematch();
     });
 
@@ -356,6 +358,9 @@ export class UIController {
     this.screenHome.classList.add('hidden');
     this.screenLobby.classList.add('hidden');
     this.screenGame.classList.remove('hidden');
+    if (room.phase === 'playing') {
+      this.resultsOverlay.classList.add('hidden');
+    }
 
     if (room.phase === 'paused') {
       this.pauseOverlay.classList.remove('hidden');
@@ -388,13 +393,24 @@ export class UIController {
       } else {
         const hatIcon = HATS.find((h) => h.id === p.appearance.hat)?.icon ?? '👨‍🍳';
         card.className = 'player-slot';
-        card.innerHTML = `
-          <div class="slot-avatar" style="background:${p.appearance.color}">${hatIcon}</div>
-          <div class="slot-info">
-            <div class="slot-name">${p.nickname}${p.seat === room.hostSeat ? ' 👑' : ''}${p.seat === localSeat ? ' (你)' : ''}</div>
-          </div>
-          <span class="ready-tag ${p.ready ? 'ready' : 'wait'}">${p.ready ? '已准备' : '未准备'}</span>
-        `;
+
+        const avatar = document.createElement('div');
+        avatar.className = 'slot-avatar';
+        avatar.style.background = safeColor(p.appearance.color);
+        avatar.textContent = hatIcon;
+
+        const info = document.createElement('div');
+        info.className = 'slot-info';
+        const nameEl = document.createElement('div');
+        nameEl.className = 'slot-name';
+        nameEl.textContent = `${p.nickname}${p.seat === room.hostSeat ? ' 👑' : ''}${p.seat === localSeat ? ' (你)' : ''}`;
+        info.appendChild(nameEl);
+
+        const readyEl = document.createElement('span');
+        readyEl.className = `ready-tag ${p.ready ? 'ready' : 'wait'}`;
+        readyEl.textContent = p.ready ? '已准备' : '未准备';
+
+        card.append(avatar, info, readyEl);
       }
       playersWrap.appendChild(card);
     }
@@ -464,23 +480,40 @@ export class UIController {
       ? `扔${INGREDIENT_META[chef.holding!.kind === 'ingredient' ? chef.holding!.ingredient : 'tomato'].label}`
       : '冲刺';
 
-    // Render order cards
-    this.hudOrders.innerHTML = '';
+    // Reconcile order cards in place by order.id for smooth CSS bar transitions
+    const activeIds = new Set(snapshot.orders.map((o) => o.id));
+    for (const child of Array.from(this.hudOrders.children)) {
+      const id = (child as HTMLElement).dataset.orderId;
+      if (!id || !activeIds.has(id)) child.remove();
+    }
     for (const ord of snapshot.orders) {
       const recipe = DISH_RECIPES[ord.dishId];
       const pct = Math.max(0, Math.min(100, (ord.timeRemaining / ord.maxTime) * 100));
       const barColor = pct > 50 ? '#2ec4b6' : pct > 25 ? '#ffbe0b' : '#ff595e';
-      const reqText = recipe.requiredItems.map((c) => COMP_LABELS[c]).join(' + ');
-      const card = document.createElement('div');
-      card.className = 'order-card';
-      card.innerHTML = `
-        <div class="order-name">${recipe.name}</div>
-        <div class="order-reqs">${reqText}</div>
-        <div class="order-bar-bg">
-          <div class="order-bar-fill" style="width:${pct}%;background:${barColor}"></div>
-        </div>
-      `;
-      this.hudOrders.appendChild(card);
+      let card = this.hudOrders.querySelector<HTMLElement>(`[data-order-id="${ord.id}"]`);
+      if (!card) {
+        card = document.createElement('div');
+        card.className = 'order-card';
+        card.dataset.orderId = ord.id;
+        const nameDiv = document.createElement('div');
+        nameDiv.className = 'order-name';
+        nameDiv.textContent = recipe.name;
+        const reqsDiv = document.createElement('div');
+        reqsDiv.className = 'order-reqs';
+        reqsDiv.textContent = recipe.requiredItems.map((c) => COMP_LABELS[c]).join(' + ');
+        const barBg = document.createElement('div');
+        barBg.className = 'order-bar-bg';
+        const barFill = document.createElement('div');
+        barFill.className = 'order-bar-fill';
+        barBg.appendChild(barFill);
+        card.append(nameDiv, reqsDiv, barBg);
+        this.hudOrders.appendChild(card);
+      }
+      const fill = card.querySelector<HTMLElement>('.order-bar-fill');
+      if (fill) {
+        fill.style.width = `${pct}%`;
+        fill.style.background = barColor;
+      }
     }
   }
 
@@ -506,14 +539,26 @@ export class UIController {
     for (const p of summary.players) {
       const card = document.createElement('div');
       card.className = 'result-player-card';
-      card.innerHTML = `
-        <div class="slot-name">${p.nickname}</div>
-        <div class="badge-pill">${p.badge.icon} ${p.badge.title}</div>
-        <div class="result-stats">
-          ${p.badge.description}<br/>
-          出餐 ${p.stats.dishesServed} · 切菜 ${p.stats.chops} · 传菜 ${p.stats.throwsCaught} · 互撞 ${p.stats.bumps} · 着火 ${p.stats.firesCaused}
-        </div>
-      `;
+
+      const nameDiv = document.createElement('div');
+      nameDiv.className = 'slot-name';
+      nameDiv.textContent = p.nickname;
+
+      const badgeDiv = document.createElement('div');
+      badgeDiv.className = 'badge-pill';
+      badgeDiv.textContent = `${p.badge.icon} ${p.badge.title}`;
+
+      const statsDiv = document.createElement('div');
+      statsDiv.className = 'result-stats';
+      statsDiv.append(
+        document.createTextNode(p.badge.description),
+        document.createElement('br'),
+        document.createTextNode(
+          `出餐 ${p.stats.dishesServed} · 切菜 ${p.stats.chops} · 传菜 ${p.stats.throwsCaught} · 互撞 ${p.stats.bumps} · 着火 ${p.stats.firesCaused}`
+        )
+      );
+
+      card.append(nameDiv, badgeDiv, statsDiv);
       wrap.appendChild(card);
     }
 

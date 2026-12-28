@@ -39,6 +39,9 @@ const client = new GameClient({
   onRoomState(room) {
     localReady = room.players.find((p) => p.seat === client.seat)?.ready ?? false;
     ui.renderRoom(room, client.seat);
+    if (room.phase !== 'lobby') {
+      renderer.resize();
+    }
     if (room.phase === 'resuming') {
       sound.play('countdown');
     }

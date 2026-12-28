@@ -105,4 +105,37 @@ describe('WebSocket game server integration', () => {
     c1.ws.close();
     c2.ws.close();
   });
+
+  it('rejects malformed WS payloads and malformed HTTP URI without crashing the server (Review #2)', async () => {
+    const server = createGameServer({ port: 0, quiet: true });
+    const started = await server.start();
+    closeServer = started.close;
+
+    // Malformed percent encoding should return 400, not crash Node
+    const badHttp = await fetch(`http://127.0.0.1:${started.port}/%E0%A4%A`);
+    expect(badHttp.status).toBe(400);
+
+    const wsUrl = `ws://127.0.0.1:${started.port}/ws`;
+    const c1 = await connectWs(wsUrl);
+    // Malformed create_room with non-string nickname / invalid appearance
+    c1.ws.send(JSON.stringify({ type: 'create_room', nickname: 123, appearance: null }));
+    const err1 = await c1.waitFor('error');
+    expect(err1.message).toBeTruthy();
+
+    // Valid room + malformed input (NaN moveX, invalid emoteId: 99) must not crash tick loop
+    c1.send({
+      type: 'create_room',
+      nickname: '正常厨',
+      appearance: { color: '#ff7b7b', hat: 'chef_hat' },
+    });
+    await c1.waitFor('joined');
+    c1.send({ type: 'start_match', soloPractice: true });
+    await c1.waitFor('snapshot');
+    c1.ws.send(JSON.stringify({ type: 'input', input: { moveX: null, moveY: 'bad', emoteId: 99 } }));
+
+    // Server stays alive and healthy
+    const health = await fetch(`http://127.0.0.1:${started.port}/health`);
+    expect(health.status).toBe(200);
+    c1.ws.close();
+  });
 });

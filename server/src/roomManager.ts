@@ -2,15 +2,26 @@ import { randomBytes } from 'node:crypto';
 import {
   KitchenSimulation,
   getLevelById,
+  type ApronColor,
   type ChefAppearance,
   type GameEvent,
   type GameSnapshot,
+  type HatStyle,
   type LobbyPlayer,
   type MatchSummary,
   type PlayerInput,
   type RoomPhase,
   type RoomState,
 } from '@couple-kitchen/shared';
+
+const VALID_COLORS = new Set<ApronColor>(['#ff7b7b', '#6ec6ff', '#ffd166', '#95d5b2', '#c792ea', '#ff9f68']);
+const VALID_HATS = new Set<HatStyle>(['chef_hat', 'cat_ears', 'bear_ears', 'bow']);
+
+function sanitizeAppearance(raw: ChefAppearance | null | undefined): ChefAppearance {
+  const color = raw && VALID_COLORS.has(raw.color) ? raw.color : '#ff7b7b';
+  const hat = raw && VALID_HATS.has(raw.hat) ? raw.hat : 'chef_hat';
+  return { color, hat };
+}
 
 const CODE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 const PAUSE_GRACE_SEC = 30;
@@ -44,7 +55,14 @@ export interface ManagedRoom {
 }
 
 export type JoinResult =
-  | { ok: true; room: ManagedRoom; seat: 0 | 1; playerToken: string; reconnected: boolean }
+  | {
+      ok: true;
+      room: ManagedRoom;
+      seat: 0 | 1;
+      playerToken: string;
+      reconnected: boolean;
+      replacedConnId?: string;
+    }
   | { ok: false; error: string };
 
 export type ActionResult = { ok: true; room: ManagedRoom } | { ok: false; error: string };
@@ -153,7 +171,7 @@ export class RoomManager {
       connId,
       token,
       nickname: sanitizeNickname(nickname, '主厨一号'),
-      appearance: { ...appearance },
+      appearance: sanitizeAppearance(appearance),
       ready: false,
       connected: true,
       disconnectedAtMs: null,
@@ -194,8 +212,10 @@ export class RoomManager {
     if (reconnectToken) {
       const existing = room.seats.find((s) => s && s.token === reconnectToken);
       if (existing) {
-        if (existing.connId && existing.connId !== connId) {
-          this.connToRoom.delete(existing.connId);
+        const replacedConnId =
+          existing.connId && existing.connId !== connId ? existing.connId : undefined;
+        if (replacedConnId) {
+          this.connToRoom.delete(replacedConnId);
         }
         existing.connId = connId;
         existing.connected = true;
@@ -204,11 +224,15 @@ export class RoomManager {
         room.lastActivityMs = nowMs;
 
         const allConnected = room.seats.every((s) => !s || s.connected);
-        if (room.phase === 'paused' && allConnected) {
-          room.phase = 'resuming';
-          room.resumeCountdownSec = RESUME_COUNTDOWN_SEC;
-          room.pauseRemainingSec = 0;
-          room.disconnectedName = undefined;
+        if (room.phase === 'paused') {
+          if (allConnected) {
+            room.phase = 'resuming';
+            room.resumeCountdownSec = RESUME_COUNTDOWN_SEC;
+            room.pauseRemainingSec = 0;
+            room.disconnectedName = undefined;
+          } else {
+            room.disconnectedName = room.seats.find((s) => s && !s.connected)?.nickname;
+          }
         }
         return {
           ok: true,
@@ -216,6 +240,7 @@ export class RoomManager {
           seat: existing.seat,
           playerToken: existing.token,
           reconnected: true,
+          replacedConnId,
         };
       }
     }
@@ -236,7 +261,7 @@ export class RoomManager {
       connId,
       token,
       nickname: sanitizeNickname(nickname, freeSeat === 0 ? '主厨一号' : '主厨二号'),
-      appearance: { ...appearance },
+      appearance: sanitizeAppearance(appearance),
       ready: false,
       connected: true,
       disconnectedAtMs: null,
@@ -252,7 +277,7 @@ export class RoomManager {
     const slot = found.room.seats[found.seat];
     if (!slot) return { ok: false, error: '座位无效' };
     slot.nickname = sanitizeNickname(nickname, found.seat === 0 ? '主厨一号' : '主厨二号');
-    slot.appearance = { ...appearance };
+    slot.appearance = sanitizeAppearance(appearance);
     return { ok: true, room: found.room };
   }
 
@@ -313,7 +338,7 @@ export class RoomManager {
       if (activeSeats.length < 2) {
         return { ok: false, error: '还需要另一半加入厨房才能双人开黑（或点击单人练习）' };
       }
-      if (!activeSeats.every((s) => s.ready)) {
+      if (room.phase === 'lobby' && !activeSeats.every((s) => s.ready)) {
         return { ok: false, error: '请等两位主厨都点击「准备」' };
       }
       room.soloMode = false;

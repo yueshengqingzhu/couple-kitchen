@@ -53,4 +53,12 @@ describe('client net helpers', () => {
     expect(parseRoomCodeFromSearch('?foo=1&room=xy7k')).toBe('XY7K');
     expect(parseRoomCodeFromSearch('')).toBeNull();
   });
+
+  it('starts interpolation smoothly at prev snapshot (alpha=0) without jumping +0.5 ahead (Review #7)', () => {
+    const prev = makeSnap(1, 2, 4);
+    const curr = makeSnap(2, 4, 8);
+    const start = interpolateSnapshots(prev, curr, 0);
+    expect(start.chefs[0].x).toBe(2);
+    expect(start.chefs[0].y).toBe(4);
+  });
 });

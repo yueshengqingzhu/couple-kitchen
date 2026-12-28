@@ -94,4 +94,44 @@ describe('RoomManager lifecycle & pause-reconnect state machine', () => {
     rm.endMatchEarly('p1_new');
     expect(rm.getRoomState(room.code)?.phase).toBe('lobby');
   });
+
+  it('allows host instant 2-player rematch from finished phase without soft-lock (Review #1)', () => {
+    const rm = new RoomManager();
+    const { room } = rm.createRoom('p1', '甲', A1);
+    rm.joinRoom(room.code, 'p2', '乙', A2);
+    rm.setReady('p1', true);
+    rm.setReady('p2', true);
+    rm.startMatch('p1', false);
+
+    // Run match to completion (180s)
+    for (let i = 0; i < 180 * 30 + 5; i++) {
+      rm.tickAll(1 / 30, 1000 + i * 33);
+    }
+    expect(rm.getRoomState(room.code)?.phase).toBe('finished');
+
+    // Host clicks rematch immediately without needing lobby ready toggle
+    const rematch = rm.startMatch('p1', false);
+    expect(rematch.ok).toBe(true);
+    expect(rm.getRoomState(room.code)?.phase).toBe('playing');
+  });
+
+  it('updates disconnectedName accurately when both players drop and one returns first (Review #5)', () => {
+    const rm = new RoomManager();
+    const { room, playerToken: tok1 } = rm.createRoom('p1', '甲', A1);
+    const j2 = rm.joinRoom(room.code, 'p2', '乙', A2);
+    if (!j2.ok) throw new Error('expected join');
+    rm.setReady('p1', true);
+    rm.setReady('p2', true);
+    rm.startMatch('p1', false);
+
+    rm.handleDisconnect('p2', 1000);
+    rm.handleDisconnect('p1', 1100);
+    expect(rm.getRoomState(room.code)?.disconnectedName).toBe('甲');
+
+    // Player 1 returns first -> still waiting on Player 2 ('乙'), NOT '甲'!
+    const r1 = rm.joinRoom(room.code, 'p1_back', '甲', A1, tok1);
+    expect(r1.ok).toBe(true);
+    expect(rm.getRoomState(room.code)?.phase).toBe('paused');
+    expect(rm.getRoomState(room.code)?.disconnectedName).toBe('乙');
+  });
 });

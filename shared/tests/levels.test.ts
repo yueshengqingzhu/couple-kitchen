@@ -61,4 +61,33 @@ describe('5 kitchen levels', () => {
     expect(l5.tiles.some((t) => t.type === 'river')).toBe(true);
     expect(l5.tiles.some((t) => t.type === 'conveyor')).toBe(true);
   });
+
+  it('ensures every floor tile in every level is reachable from at least one chef spawn (Review #3)', () => {
+    for (const lvl of LEVELS) {
+      const floorMap = new Map<string, boolean>();
+      for (const t of lvl.tiles) {
+        if (t.type === 'floor') floorMap.set(`${t.x},${t.y}`, true);
+      }
+      const visited = new Set<string>();
+      const queue = lvl.spawns.map((s) => ({ x: s.x, y: s.y }));
+      for (const s of queue) visited.add(`${s.x},${s.y}`);
+
+      while (queue.length > 0) {
+        const cur = queue.shift()!;
+        for (const [dx, dy] of [
+          [1, 0],
+          [-1, 0],
+          [0, 1],
+          [0, -1],
+        ]) {
+          const k = `${cur.x + dx},${cur.y + dy}`;
+          if (floorMap.has(k) && !visited.has(k)) {
+            visited.add(k);
+            queue.push({ x: cur.x + dx, y: cur.y + dy });
+          }
+        }
+      }
+      expect(visited.size).toBe(floorMap.size);
+    }
+  });
 });

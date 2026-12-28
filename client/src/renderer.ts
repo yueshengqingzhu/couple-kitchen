@@ -613,11 +613,22 @@ export class KitchenRenderer {
       }
     }
 
-    // Progress bar / Cooked checkmark / Burn warning !
+    // Progress bar / Cooked checkmark / Incomplete '+' / Burn warning !
     if (cw.state === 'cooking') {
       this.drawBar(ctx, cx, cy - size * 0.68, size * 0.95, cw.progress, '#ff9f1c');
     } else if (cw.state === 'cooked') {
-      if (onStove && cw.burnTimer > 2.0) {
+      const hasFinishedDish = resolveCookwareResult(cw) !== null;
+      if (!hasFinishedDish) {
+        ctx.beginPath();
+        ctx.arc(cx + size * 0.3, cy - size * 0.35, size * 0.17, 0, Math.PI * 2);
+        ctx.fillStyle = '#ff9f1c';
+        ctx.fill();
+        ctx.fillStyle = '#ffffff';
+        ctx.font = `bold ${Math.round(size * 0.24)}px sans-serif`;
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText('+', cx + size * 0.3, cy - size * 0.34);
+      } else if (onStove && cw.burnTimer > 2.0) {
         const blink = Math.sin(nowMs * 0.025) > 0;
         if (blink) {
           ctx.beginPath();

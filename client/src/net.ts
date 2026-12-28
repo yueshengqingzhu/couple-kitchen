@@ -131,6 +131,10 @@ export class GameClient {
     this.ws = ws;
 
     ws.addEventListener('open', () => {
+      const urlRoom = parseRoomCodeFromSearch(window.location.search);
+      if (urlRoom && this.savedSession && this.savedSession.code !== urlRoom) {
+        this.clearSession();
+      }
       this.callbacks.onStatus?.(true);
       // Auto-rejoin active room if returning from mobile background/disconnect
       if (this.savedSession) {
@@ -198,6 +202,8 @@ export class GameClient {
     }
     if (this.ws && this.ws.readyState === WebSocket.OPEN) {
       this.ws.send(JSON.stringify(msg));
+    } else if (msg.type === 'create_room' || msg.type === 'join_room') {
+      this.callbacks.onError?.('正在连接服务器，请稍候再试…');
     }
   }
 
@@ -242,8 +248,12 @@ export class GameClient {
         break;
       }
       case 'error': {
-        // If stale reconnect token failed on missing room, clear saved session
-        if (msg.message.includes('找不到这个房间号') && this.savedSession) {
+        if (
+          this.savedSession &&
+          (msg.message.includes('找不到这个房间号') ||
+            msg.message.includes('房间已满') ||
+            msg.message.includes('正在营业中'))
+        ) {
           this.clearSession();
         }
         this.callbacks.onError?.(msg.message);
@@ -256,7 +266,7 @@ export class GameClient {
     if (!this.currSnap) return null;
     if (!this.prevSnap) return this.currSnap;
     const span = Math.max(16, this.currSnapTime - this.prevSnapTime);
-    const alpha = Math.min(1, (nowMs - this.currSnapTime) / span + 0.5);
+    const alpha = Math.max(0, Math.min(1, (nowMs - this.currSnapTime) / span));
     return interpolateSnapshots(this.prevSnap, this.currSnap, alpha);
   }
 }

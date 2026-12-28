@@ -240,4 +240,49 @@ describe('KitchenSimulation core mechanics', () => {
     const sinkTile = sim.getSnapshot().tiles.find((t) => t.x === 13 && t.y === 4)!;
     expect(sinkTile.item?.kind === 'plate' && sinkTile.item.dirty).toBe(false);
   });
+
+  it('does not emit cook_done for incomplete single-ingredient cookware (Review #4)', () => {
+    const sim = new KitchenSimulation(getLevelById(4)!, [PLAYERS[0], PLAYERS[1]], { rngSeed: 1 });
+    // Put ONLY chopped tomato into hotpot at (8, 0) — needs beef too before it is a complete dish
+    sim.debugSetChefPosition(0, 8.5, 1.4, 0, -1);
+    sim.debugSetChefHolding(0, { kind: 'ingredient', id: 'only_tom', ingredient: 'tomato', state: 'chopped' });
+    sim.setPlayerInput(0, { ...IDLE, interactPressed: true });
+    sim.step(1 / 30);
+    sim.setPlayerInput(0, IDLE);
+
+    const ev = stepSeconds(sim, 5.5);
+    expect(ev.some((e) => e.type === 'cook_done')).toBe(false);
+  });
+
+  it('gives accurate interactHint and does not penalize serving an empty plate (Review #8)', () => {
+    const sim = new KitchenSimulation(getLevelById(1)!, [PLAYERS[0], PLAYERS[1]], { rngSeed: 1 });
+    // Hold clean empty plate facing empty counter (1, 0) -> hint should be '放下', not '装盘'
+    sim.debugSetChefPosition(0, 1.5, 1.4, 0, -1);
+    sim.debugSetChefHolding(0, { kind: 'plate', id: 'ep1', dirty: false, contents: [] });
+    expect(sim.getSnapshot().chefs[0].interactHint).toBe('放下');
+
+    // Hold raw unchopped tomato facing pan at (8, 0) -> hint should NOT say '下锅'
+    sim.debugSetChefPosition(0, 8.5, 1.4, 0, -1);
+    sim.debugSetChefHolding(0, { kind: 'ingredient', id: 'rt', ingredient: 'tomato', state: 'raw' });
+    expect(sim.getSnapshot().chefs[0].interactHint).not.toBe('下锅');
+
+    // Serve empty clean plate at (13, 1) -> invalid_combo, zero score/combo penalty
+    sim.debugSetOrders([
+      { id: 'o1', dishId: 'classic_burger', timeRemaining: 45, maxTime: 50, createdAtSec: 0 },
+    ]);
+    sim.debugSetChefPosition(0, 12.4, 1.5, 1, 0);
+    sim.debugSetChefHolding(0, { kind: 'plate', id: 'pl_ok', dirty: false, contents: ['bun', 'patty_cooked'] });
+    sim.setPlayerInput(0, { ...IDLE, interactPressed: true });
+    sim.step(1 / 30);
+    const scoreBefore = sim.getSnapshot().score;
+    const comboBefore = sim.getSnapshot().combo;
+
+    sim.debugSetChefHolding(0, { kind: 'plate', id: 'pl_empty', dirty: false, contents: [] });
+    sim.setPlayerInput(0, { ...IDLE, interactPressed: true });
+    const ev = sim.step(1 / 30);
+    expect(ev.some((e) => e.type === 'invalid_combo')).toBe(true);
+    expect(ev.some((e) => e.type === 'deliver_fail')).toBe(false);
+    expect(sim.getSnapshot().score).toBe(scoreBefore);
+    expect(sim.getSnapshot().combo).toBe(comboBefore);
+  });
 });

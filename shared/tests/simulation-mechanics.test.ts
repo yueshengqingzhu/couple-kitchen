@@ -65,11 +65,11 @@ describe('KitchenSimulation throwing, floor items, conveyors, emotes, solo & tit
     expect(snapB.chefs[1].holding?.id).toBe('keep_plate');
     expect(snapB.floorItems.some((f) => f.item.id === 't_drop')).toBe(true);
 
-    // Case C: throw into occupied incompatible counter (e.g. bottom wall counter with extinguisher at (7,7)) -> bounces to floor, never overwrites
-    sim.debugSetChefPosition(1, 7.5, 5.5, 0, 1);
+    // Case C: throw directly onto occupied incompatible counter (extinguisher at (7,7)) -> lands at (7,7), bounces to floor, never overwrites
+    sim.debugSetChefPosition(1, 7.5, 3.65, 0, 1); // 3.65 + 0.35 + 3.5 = 7.5 -> lands squarely on (7, 7)!
     sim.debugSetChefHolding(1, { kind: 'ingredient', id: 't_wall', ingredient: 'tomato', state: 'raw' });
     sim.setPlayerInput(1, { ...IDLE, dashThrowPressed: true });
-    stepSeconds(sim, 0.5);
+    stepSeconds(sim, 0.55);
     const snapC = sim.getSnapshot();
     const extTile = snapC.tiles.find((t) => t.x === 7 && t.y === 7)!;
     expect(extTile.item?.kind).toBe('extinguisher');
@@ -124,6 +124,32 @@ describe('KitchenSimulation throwing, floor items, conveyors, emotes, solo & tit
     stepSeconds(sim5, 1.5);
     snap = sim5.getSnapshot();
     expect(snap.tiles.find((t) => t.x === 10 && t.y === 3)?.item?.id).toBe('conv_a');
+
+    // Merging conveyor tracks: A(2,1)->D(3,1) and B(3,2)->D(3,1) with Y(3,3)->B(3,2) must NEVER overwrite B's item (Review #6)
+    const mergeLevel = {
+      ...getLevelById(1)!,
+      tiles: getLevelById(1)!.tiles.map((t) => {
+        if (t.x === 2 && t.y === 1) return { ...t, type: 'conveyor' as const, conveyorDir: 'right' as const };
+        if (t.x === 3 && t.y === 1) return { ...t, type: 'conveyor' as const, conveyorDir: 'right' as const };
+        if (t.x === 3 && t.y === 2) return { ...t, type: 'conveyor' as const, conveyorDir: 'up' as const };
+        if (t.x === 3 && t.y === 3) return { ...t, type: 'conveyor' as const, conveyorDir: 'up' as const };
+        return t;
+      }),
+    };
+    const simMerge = new KitchenSimulation(mergeLevel, [PLAYERS[0], PLAYERS[1]], { rngSeed: 1 });
+    simMerge.debugSetTileItem(2, 1, { kind: 'ingredient', id: 'm_a', ingredient: 'bun', state: 'raw' });
+    simMerge.debugSetTileItem(3, 1, null);
+    simMerge.debugSetTileItem(3, 2, { kind: 'ingredient', id: 'm_b', ingredient: 'nori', state: 'raw' });
+    simMerge.debugSetTileItem(3, 3, { kind: 'ingredient', id: 'm_y', ingredient: 'egg', state: 'raw' });
+    stepSeconds(simMerge, 1.45);
+    const mergedSnap = simMerge.getSnapshot();
+    const ids = [
+      mergedSnap.tiles.find((t) => t.x === 2 && t.y === 1)?.item?.id,
+      mergedSnap.tiles.find((t) => t.x === 3 && t.y === 1)?.item?.id,
+      mergedSnap.tiles.find((t) => t.x === 3 && t.y === 2)?.item?.id,
+      mergedSnap.tiles.find((t) => t.x === 3 && t.y === 3)?.item?.id,
+    ].filter(Boolean);
+    expect(new Set(ids)).toEqual(new Set(['m_a', 'm_b', 'm_y']));
   });
 
   it('triggers 2.5s emote bubbles and supports solo-mode dual-chef toggle on Level 2', () => {

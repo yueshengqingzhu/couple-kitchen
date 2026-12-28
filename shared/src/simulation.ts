@@ -565,7 +565,7 @@ export class KitchenSimulation {
   }
 
   private computeInteractHint(chef: ChefState, tile: TileState | null): string {
-    if (!tile) return chef.holding ? '放下' : '交互';
+    if (!tile) return chef.holding ? '放地上' : '交互';
     if (tile.onFire && chef.holding?.kind === 'extinguisher') return '灭火！';
     if (!chef.holding) {
       if (tile.type === 'crate' && tile.crateIngredient) {
@@ -585,12 +585,36 @@ export class KitchenSimulation {
       if (tile.item) return '拿取';
       return '交互';
     }
-    if (tile.type === 'serving' && chef.holding.kind === 'plate') return '出餐！';
+    const held = chef.holding;
+    if (tile.type === 'serving' && held.kind === 'plate') {
+      return !held.dirty && held.contents.length > 0 ? '出餐！' : '空盘子';
+    }
     if (tile.type === 'trash') return '倒掉';
-    if (tile.type === 'sink' && chef.holding.kind === 'plate' && chef.holding.dirty && !tile.item) return '放入洗';
-    if (tile.item?.kind === 'plate' || chef.holding.kind === 'plate') return '装盘';
-    if (tile.item?.kind === 'cookware') return '下锅';
-    return '放下';
+    if (tile.type === 'sink' && held.kind === 'plate' && held.dirty && !tile.item) return '放入洗';
+    if (tile.item) {
+      if (held.kind === 'ingredient' && tile.item.kind === 'cookware') {
+        return canAddIngredientToCookware(tile.item, held) ? '下锅' : '不匹配';
+      }
+      if (held.kind === 'ingredient' && tile.item.kind === 'plate') {
+        return canAddToPlate(tile.item, held) ? '装盘' : '不匹配';
+      }
+      if (held.kind === 'plate' && tile.item.kind === 'ingredient') {
+        return canAddToPlate(held, tile.item) ? '装盘' : '不匹配';
+      }
+      if (held.kind === 'plate' && tile.item.kind === 'cookware') {
+        const res = resolveCookwareResult(tile.item);
+        return res && canAddToPlate(held, res) ? '装盘' : '未就绪';
+      }
+      if (held.kind === 'cookware' && tile.item.kind === 'plate') {
+        const res = resolveCookwareResult(held);
+        return res && canAddToPlate(tile.item, res) ? '装盘' : '未就绪';
+      }
+      if (held.kind === 'cookware' && tile.item.kind === 'ingredient') {
+        return canAddIngredientToCookware(held, tile.item) ? '装入锅' : '不匹配';
+      }
+      return '已占用';
+    }
+    return this.canPlaceOnTile(tile, held) ? '放下' : '交互';
   }
 
   private handleInteract(seat: 0 | 1, events: GameEvent[]): void {
@@ -871,6 +895,10 @@ export class KitchenSimulation {
   }
 
   private handleServePlate(seat: 0 | 1, plate: PlateItem, tile: TileState, events: GameEvent[]): void {
+    if (plate.contents.length === 0) {
+      events.push({ type: 'invalid_combo', x: tile.x + 0.5, y: tile.y + 0.5, seat });
+      return;
+    }
     const dishId = resolvePlatedDish(plate);
     const matchIdx = dishId ? this.orders.findIndex((o) => o.dishId === dishId) : -1;
 
@@ -1005,9 +1033,11 @@ export class KitchenSimulation {
           if (cw.progress >= 1) {
             cw.state = 'cooked';
             cw.burnTimer = 0;
-            events.push({ type: 'cook_done', x: tile.x + 0.5, y: tile.y + 0.5 });
+            if (resolveCookwareResult(cw) !== null) {
+              events.push({ type: 'cook_done', x: tile.x + 0.5, y: tile.y + 0.5 });
+            }
           }
-        } else if (cw.state === 'cooked') {
+        } else if (cw.state === 'cooked' && resolveCookwareResult(cw) !== null) {
           cw.burnTimer += dt;
           if (cw.burnTimer >= BURN_GRACE_TIME) {
             cw.state = 'burnt';
@@ -1252,10 +1282,11 @@ export class KitchenSimulation {
       }
     }
 
-    // Prune blocked conveyors until fixed point (preserves full loops while enforcing backpressure!)
+    // Iteratively resolve both blocked destinations AND merging-track conflicts until convergence
     let changed = true;
     while (changed) {
       changed = false;
+      // 1. Prune conveyors whose destination is occupied by a non-moving item
       for (const srcKey of [...moving]) {
         const dest = targetMap.get(srcKey)!;
         const destKey = key(dest);
@@ -1264,19 +1295,26 @@ export class KitchenSimulation {
           changed = true;
         }
       }
+      // 2. If multiple moving conveyors target the same destination, keep only the first and re-prune upstream
+      const claimed = new Set<string>();
+      for (const c of conveyors) {
+        const srcKey = key(c);
+        if (!moving.has(srcKey)) continue;
+        const destKey = key(targetMap.get(srcKey)!);
+        if (claimed.has(destKey)) {
+          moving.delete(srcKey);
+          changed = true;
+        } else {
+          claimed.add(destKey);
+        }
+      }
     }
 
-    // Prevent two conveyors merging into the same empty tile simultaneously
-    const claimedDest = new Set<string>();
     const moves: Array<{ src: TileState; dest: TileState; item: Item }> = [];
     for (const c of conveyors) {
       const k = key(c);
       if (!moving.has(k)) continue;
-      const dest = targetMap.get(k)!;
-      const dk = key(dest);
-      if (claimedDest.has(dk)) continue;
-      claimedDest.add(dk);
-      moves.push({ src: c, dest, item: c.item! });
+      moves.push({ src: c, dest: targetMap.get(k)!, item: c.item! });
     }
 
     for (const m of moves) {

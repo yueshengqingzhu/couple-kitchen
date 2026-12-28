@@ -4,8 +4,79 @@ import path from 'node:path';
 import os from 'node:os';
 import { fileURLToPath } from 'node:url';
 import { WebSocketServer, WebSocket } from 'ws';
-import type { ClientMessage, ServerMessage } from '@couple-kitchen/shared';
+import type { ChefAppearance, ClientMessage, EmoteId, PlayerInput, ServerMessage } from '@couple-kitchen/shared';
 import { RoomManager, type ManagedRoom } from './roomManager.js';
+
+function isRecord(v: unknown): v is Record<string, unknown> {
+  return typeof v === 'object' && v !== null && !Array.isArray(v);
+}
+
+function parseAppearance(v: unknown): ChefAppearance | null {
+  if (!isRecord(v)) return null;
+  if (typeof v.color !== 'string' || typeof v.hat !== 'string') return null;
+  return { color: v.color as ChefAppearance['color'], hat: v.hat as ChefAppearance['hat'] };
+}
+
+function clampUnit(n: unknown): number {
+  if (typeof n !== 'number' || !Number.isFinite(n)) return 0;
+  return Math.max(-1, Math.min(1, n));
+}
+
+function parseEmote(v: unknown): EmoteId | null {
+  if (v === 1 || v === 2 || v === 3 || v === 4 || v === 5) return v;
+  return null;
+}
+
+function parseClientMessage(raw: unknown): ClientMessage | null {
+  if (!isRecord(raw) || typeof raw.type !== 'string') return null;
+  switch (raw.type) {
+    case 'create_room': {
+      const appearance = parseAppearance(raw.appearance);
+      if (typeof raw.nickname !== 'string' || !appearance) return null;
+      return { type: 'create_room', nickname: raw.nickname, appearance };
+    }
+    case 'join_room': {
+      const appearance = parseAppearance(raw.appearance);
+      if (typeof raw.code !== 'string' || typeof raw.nickname !== 'string' || !appearance) return null;
+      const reconnectToken = typeof raw.reconnectToken === 'string' ? raw.reconnectToken : undefined;
+      return { type: 'join_room', code: raw.code, nickname: raw.nickname, appearance, reconnectToken };
+    }
+    case 'update_profile': {
+      const appearance = parseAppearance(raw.appearance);
+      if (typeof raw.nickname !== 'string' || !appearance) return null;
+      return { type: 'update_profile', nickname: raw.nickname, appearance };
+    }
+    case 'select_level': {
+      if (typeof raw.levelId !== 'number' || !Number.isInteger(raw.levelId)) return null;
+      return { type: 'select_level', levelId: raw.levelId };
+    }
+    case 'set_ready': {
+      if (typeof raw.ready !== 'boolean') return null;
+      return { type: 'set_ready', ready: raw.ready };
+    }
+    case 'start_match': {
+      return { type: 'start_match', soloPractice: Boolean(raw.soloPractice) };
+    }
+    case 'input': {
+      if (!isRecord(raw.input)) return null;
+      const inp: PlayerInput = {
+        moveX: clampUnit(raw.input.moveX),
+        moveY: clampUnit(raw.input.moveY),
+        interactPressed: Boolean(raw.input.interactPressed),
+        dashThrowPressed: Boolean(raw.input.dashThrowPressed),
+        switchChefPressed: Boolean(raw.input.switchChefPressed),
+        emoteId: parseEmote(raw.input.emoteId),
+      };
+      return { type: 'input', input: inp };
+    }
+    case 'end_match_early':
+    case 'return_to_lobby':
+    case 'leave_room':
+      return { type: raw.type };
+    default:
+      return null;
+  }
+}
 
 const MIME_TYPES: Record<string, string> = {
   '.html': 'text/html; charset=utf-8',
@@ -76,30 +147,53 @@ export function createGameServer(opts: GameServerOptions = {}) {
       return;
     }
 
-    let relPath = decodeURIComponent(reqUrl.pathname);
+    let relPath: string;
+    try {
+      relPath = decodeURIComponent(reqUrl.pathname);
+    } catch {
+      res.writeHead(400, { 'Content-Type': 'text/plain; charset=utf-8' });
+      res.end('Bad Request');
+      return;
+    }
     if (relPath === '/') relPath = '/index.html';
     const candidate = path.resolve(staticDir, `.${relPath}`);
-    const safePath = candidate.startsWith(staticDir) && fs.existsSync(candidate) && fs.statSync(candidate).isFile()
-      ? candidate
-      : path.join(staticDir, 'index.html');
+    const inStaticDir = candidate === staticDir || candidate.startsWith(staticDir + path.sep);
+    const safePath =
+      inStaticDir && fs.existsSync(candidate) && fs.statSync(candidate).isFile()
+        ? candidate
+        : path.join(staticDir, 'index.html');
 
     const ext = path.extname(safePath);
     res.writeHead(200, { 'Content-Type': MIME_TYPES[ext] ?? 'application/octet-stream' });
     fs.createReadStream(safePath).pipe(res);
   });
 
-  const wss = new WebSocketServer({ server: httpServer, path: '/ws' });
+  const wss = new WebSocketServer({ server: httpServer, path: '/ws', maxPayload: 16 * 1024 });
+  const aliveSockets = new Set<string>();
 
   wss.on('connection', (ws) => {
     const connId = `c_${nextConnId++}`;
     sockets.set(connId, ws);
+    aliveSockets.add(connId);
+
+    ws.on('pong', () => {
+      aliveSockets.add(connId);
+    });
+    ws.on('error', () => {
+      // handled by close
+    });
 
     ws.on('message', (raw) => {
-      let msg: ClientMessage;
+      let parsedJson: unknown;
       try {
-        msg = JSON.parse(raw.toString()) as ClientMessage;
+        parsedJson = JSON.parse(raw.toString());
       } catch {
         send(ws, { type: 'error', message: '消息格式错误' });
+        return;
+      }
+      const msg = parseClientMessage(parsedJson);
+      if (!msg) {
+        send(ws, { type: 'error', message: '请求参数无效' });
         return;
       }
 
@@ -125,6 +219,12 @@ export function createGameServer(opts: GameServerOptions = {}) {
           if (!joined.ok) {
             send(ws, { type: 'error', message: joined.error });
             return;
+          }
+          if (joined.replacedConnId) {
+            const oldWs = sockets.get(joined.replacedConnId);
+            sockets.delete(joined.replacedConnId);
+            aliveSockets.delete(joined.replacedConnId);
+            oldWs?.terminate();
           }
           const state = roomManager.toRoomState(joined.room);
           send(ws, {
@@ -199,6 +299,7 @@ export function createGameServer(opts: GameServerOptions = {}) {
 
     ws.on('close', () => {
       sockets.delete(connId);
+      aliveSockets.delete(connId);
       const room = roomManager.handleDisconnect(connId);
       if (room) {
         broadcastRoom(room, { type: 'room_state', room: roomManager.toRoomState(room) });
@@ -209,6 +310,7 @@ export function createGameServer(opts: GameServerOptions = {}) {
   const TICK_HZ = 30;
   const DT = 1 / TICK_HZ;
   let tickTimer: NodeJS.Timeout | null = null;
+  let heartbeatTimer: NodeJS.Timeout | null = null;
 
   return {
     start(): Promise<{ port: number; close: () => Promise<void> }> {
@@ -244,6 +346,17 @@ export function createGameServer(opts: GameServerOptions = {}) {
             }
           }, Math.round(1000 / TICK_HZ));
 
+          heartbeatTimer = setInterval(() => {
+            for (const [id, sock] of sockets.entries()) {
+              if (!aliveSockets.has(id)) {
+                sock.terminate();
+                continue;
+              }
+              aliveSockets.delete(id);
+              if (sock.readyState === WebSocket.OPEN) sock.ping();
+            }
+          }, 10_000);
+
           if (!quiet) {
             console.log(`\n🍳 《情侣分手厨房》联机服务已启动！`);
             console.log(`   本机访问: http://localhost:${boundPort}`);
@@ -260,6 +373,10 @@ export function createGameServer(opts: GameServerOptions = {}) {
                 if (tickTimer) {
                   clearInterval(tickTimer);
                   tickTimer = null;
+                }
+                if (heartbeatTimer) {
+                  clearInterval(heartbeatTimer);
+                  heartbeatTimer = null;
                 }
                 for (const s of sockets.values()) s.terminate();
                 sockets.clear();
