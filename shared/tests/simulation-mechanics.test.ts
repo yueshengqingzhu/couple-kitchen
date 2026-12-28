@@ -1,0 +1,222 @@
+import { describe, it, expect } from 'vitest';
+import { getLevelById } from '../src/levels';
+import { KitchenSimulation, computeMatchSummary } from '../src/simulation';
+import type { PlayerInput, PlayerStats } from '../src/types';
+
+const IDLE: PlayerInput = {
+  moveX: 0,
+  moveY: 0,
+  interactPressed: false,
+  dashThrowPressed: false,
+};
+
+const PLAYERS = [
+  { seat: 0 as const, nickname: '小甜', appearance: { color: '#ff7b7b' as const, hat: 'cat_ears' as const } },
+  { seat: 1 as const, nickname: '小憨', appearance: { color: '#6ec6ff' as const, hat: 'chef_hat' as const } },
+] as const;
+
+function stepSeconds(sim: KitchenSimulation, seconds: number, dt = 1 / 30) {
+  const steps = Math.round(seconds / dt);
+  const events = [];
+  for (let i = 0; i < steps; i++) {
+    events.push(...sim.step(dt));
+  }
+  return events;
+}
+
+describe('KitchenSimulation throwing, floor items, conveyors, emotes, solo & titles', () => {
+  it('throws chopped tomato across Level 2 river and partner catches mid-air', () => {
+    const sim = new KitchenSimulation(getLevelById(2)!, [PLAYERS[0], PLAYERS[1]], { rngSeed: 1 });
+    // River is at x=6; Chef 0 on left bank (5.2, 3.5) facing right, Chef 1 on right bank (8.0, 3.5)
+    sim.debugSetChefPosition(0, 5.2, 3.5, 1, 0);
+    sim.debugSetChefPosition(1, 8.0, 3.5, -1, 0);
+    sim.debugSetChefHolding(0, { kind: 'ingredient', id: 'tom1', ingredient: 'tomato', state: 'chopped' });
+
+    sim.setPlayerInput(0, { ...IDLE, dashThrowPressed: true });
+    const ev = stepSeconds(sim, 0.5);
+    expect(ev.some((e) => e.type === 'throw')).toBe(true);
+    expect(ev.some((e) => e.type === 'catch')).toBe(true);
+    const snap = sim.getSnapshot();
+    expect(snap.chefs[0].holding).toBeNull();
+    expect(snap.chefs[1].holding?.kind).toBe('ingredient');
+    expect(sim.getSummary().players[0].stats.throwsCaught).toBe(1);
+  });
+
+  it('handles throw edge cases: river splash, occupied counter bounce, and full-handed partner (Review Focus #4)', () => {
+    const sim = new KitchenSimulation(getLevelById(2)!, [PLAYERS[0], PLAYERS[1]], { rngSeed: 1 });
+
+    // Case A: throw straight into river with no receiver -> splashes and disappears
+    sim.debugSetChefPosition(0, 3.0, 3.5, 1, 0); // 3.0 + 3.5 = 6.5 -> inside river tile (6, 3)!
+    sim.debugSetChefPosition(1, 11.5, 6.5, -1, 0);
+    sim.debugSetChefHolding(0, { kind: 'ingredient', id: 't_river', ingredient: 'tomato', state: 'raw' });
+    sim.setPlayerInput(0, { ...IDLE, dashThrowPressed: true });
+    const evRiver = stepSeconds(sim, 0.6);
+    expect(evRiver.some((e) => e.type === 'splash')).toBe(true);
+    expect(sim.getSnapshot().floorItems).toHaveLength(0);
+
+    // Case B: throw at partner whose hands are full -> does NOT overwrite partner's item, drops to walkable floor
+    sim.debugSetChefPosition(0, 5.2, 3.5, 1, 0);
+    sim.debugSetChefPosition(1, 8.0, 3.5, -1, 0);
+    sim.debugSetChefHolding(1, { kind: 'plate', id: 'keep_plate', dirty: false, contents: [] });
+    sim.debugSetChefHolding(0, { kind: 'ingredient', id: 't_drop', ingredient: 'tomato', state: 'chopped' });
+    sim.setPlayerInput(0, { ...IDLE, dashThrowPressed: true });
+    stepSeconds(sim, 0.6);
+    const snapB = sim.getSnapshot();
+    expect(snapB.chefs[1].holding?.id).toBe('keep_plate');
+    expect(snapB.floorItems.some((f) => f.item.id === 't_drop')).toBe(true);
+
+    // Case C: throw into occupied incompatible counter (e.g. bottom wall counter with extinguisher at (7,7)) -> bounces to floor, never overwrites
+    sim.debugSetChefPosition(1, 7.5, 5.5, 0, 1);
+    sim.debugSetChefHolding(1, { kind: 'ingredient', id: 't_wall', ingredient: 'tomato', state: 'raw' });
+    sim.setPlayerInput(1, { ...IDLE, dashThrowPressed: true });
+    stepSeconds(sim, 0.5);
+    const snapC = sim.getSnapshot();
+    const extTile = snapC.tiles.find((t) => t.x === 7 && t.y === 7)!;
+    expect(extTile.item?.kind).toBe('extinguisher');
+    expect(snapC.floorItems.some((f) => f.item.id === 't_wall')).toBe(true);
+  });
+
+  it('supports floor item drop/pickup with two-tier targeting priority (station over floor)', () => {
+    const sim = new KitchenSimulation(getLevelById(1)!, [PLAYERS[0], PLAYERS[1]], { rngSeed: 1 });
+    // Stand in middle of open floor (4.5, 2.5) facing right -> no station ahead -> drops item on floor
+    sim.debugSetChefPosition(0, 4.5, 2.5, 1, 0);
+    sim.debugSetChefHolding(0, { kind: 'ingredient', id: 'fl1', ingredient: 'bun', state: 'raw' });
+    sim.setPlayerInput(0, { ...IDLE, interactPressed: true });
+    sim.step(1 / 30);
+    expect(sim.getSnapshot().chefs[0].holding).toBeNull();
+    expect(sim.getSnapshot().floorItems).toHaveLength(1);
+
+    // Pick it back up from floor
+    sim.setPlayerInput(0, { ...IDLE, interactPressed: true });
+    sim.step(1 / 30);
+    expect(sim.getSnapshot().chefs[0].holding?.id).toBe('fl1');
+    expect(sim.getSnapshot().floorItems).toHaveLength(0);
+
+    // Two-tier priority: drop item near counter (5,3) which holds plate1, then face counter -> targets counter, not floor
+    sim.debugSetChefPosition(0, 5.5, 2.3, 0, -1); // face away from counter to drop on floor
+    sim.setPlayerInput(0, { ...IDLE, interactPressed: true });
+    sim.step(1 / 30);
+    expect(sim.getSnapshot().floorItems).toHaveLength(1);
+    sim.debugSetChefPosition(0, 5.5, 2.4, 0, 1); // now face counter (5,3)
+    expect(sim.getSnapshot().chefs[0].targetTile).toEqual({ x: 5, y: 3 });
+  });
+
+  it('advances Level 3 conveyor belt every 1.4s and respects backpressure without overwriting items (Review Focus #3)', () => {
+    const sim = new KitchenSimulation(getLevelById(3)!, [PLAYERS[0], PLAYERS[1]], { rngSeed: 1 });
+    // Level 3 has a closed loop: (4,3)->(5,3)->...->(9,3)->(9,4)->...->(4,4)->(4,3)
+    // Initially plate1 is at (5,3). After 1.45s it should advance to (6,3).
+    stepSeconds(sim, 1.45);
+    let snap = sim.getSnapshot();
+    expect(snap.tiles.find((t) => t.x === 6 && t.y === 3)?.item?.id).toBe('l3_plate1');
+
+    // Now test backpressure on Level 5 one-way conveyor: (7,3)->(8,3)->(9,3)->(10,3), next tile (11,3) is floor (not a counter)
+    const sim5 = new KitchenSimulation(getLevelById(5)!, [PLAYERS[0], PLAYERS[1]], { rngSeed: 1 });
+    sim5.debugSetTileItem(9, 3, { kind: 'ingredient', id: 'conv_a', ingredient: 'bun', state: 'raw' });
+    sim5.debugSetTileItem(10, 3, { kind: 'ingredient', id: 'conv_b', ingredient: 'nori', state: 'raw' });
+    stepSeconds(sim5, 1.5);
+    snap = sim5.getSnapshot();
+    // (10,3) is end of conveyor belt -> blocked; (9,3) must pause behind it, neither deleted or overwritten!
+    expect(snap.tiles.find((t) => t.x === 10 && t.y === 3)?.item?.id).toBe('conv_b');
+    expect(snap.tiles.find((t) => t.x === 9 && t.y === 3)?.item?.id).toBe('conv_a');
+
+    // Clear (10,3) -> (9,3) resumes advancing to (10,3)
+    sim5.debugSetTileItem(10, 3, null);
+    stepSeconds(sim5, 1.5);
+    snap = sim5.getSnapshot();
+    expect(snap.tiles.find((t) => t.x === 10 && t.y === 3)?.item?.id).toBe('conv_a');
+  });
+
+  it('triggers 2.5s emote bubbles and supports solo-mode dual-chef toggle on Level 2', () => {
+    const sim = new KitchenSimulation(getLevelById(2)!, [PLAYERS[0], PLAYERS[1]], { soloMode: true, rngSeed: 1 });
+    sim.setPlayerInput(0, { ...IDLE, emoteId: 1 });
+    const ev = sim.step(1 / 30);
+    expect(ev.some((e) => e.type === 'emote')).toBe(true);
+    expect(sim.getSnapshot().chefs[0].emote?.emoteId).toBe(1);
+
+    stepSeconds(sim, 2.6);
+    expect(sim.getSnapshot().chefs[0].emote).toBeNull();
+
+    // Switch to chef 1 in solo mode and move chef 1 on the right bank
+    const chef1StartX = sim.getSnapshot().chefs[1].x;
+    sim.setPlayerInput(0, { ...IDLE, switchChefPressed: true });
+    sim.step(1 / 30);
+    expect(sim.getSnapshot().activeSoloChef).toBe(1);
+    sim.setPlayerInput(0, { ...IDLE, moveX: 1 });
+    stepSeconds(sim, 0.25);
+    expect(sim.getSnapshot().chefs[1].x).toBeGreaterThan(chef1StartX);
+  });
+
+  it('assigns playful couple titles accurately in computeMatchSummary', () => {
+    const level = getLevelById(1)!;
+    const baseStats: PlayerStats = {
+      chops: 2,
+      dishesServed: 2,
+      throwsCaught: 0,
+      firesCaused: 0,
+      firesExtinguished: 0,
+      bumps: 0,
+      washes: 1,
+      emotesSent: 1,
+    };
+
+    // Easter egg duo title: 3 stars, 0 fires, 0 missed
+    const perfect = computeMatchSummary({
+      level,
+      score: 520,
+      ordersCompleted: 8,
+      ordersMissed: 0,
+      maxCombo: 4,
+      chefs: [
+        { seat: 0, nickname: 'A', appearance: PLAYERS[0].appearance },
+        { seat: 1, nickname: 'B', appearance: PLAYERS[1].appearance },
+      ],
+      stats: [
+        { ...baseStats, chops: 12 },
+        { ...baseStats, dishesServed: 6 },
+      ],
+    });
+    expect(perfect.stars).toBe(3);
+    expect(perfect.duoEasterEggTitle).toBe('神仙默契搭档');
+    expect(perfect.players[0].badge.title).toBe('无情切菜机');
+    expect(perfect.players[1].badge.title).toBe('端盘大师');
+
+    // Chaos round: arsonist + firefighter
+    const chaos = computeMatchSummary({
+      level,
+      score: 200,
+      ordersCompleted: 3,
+      ordersMissed: 2,
+      maxCombo: 1,
+      chefs: [
+        { seat: 0, nickname: 'A', appearance: PLAYERS[0].appearance },
+        { seat: 1, nickname: 'B', appearance: PLAYERS[1].appearance },
+      ],
+      stats: [
+        { ...baseStats, firesCaused: 2 },
+        { ...baseStats, firesExtinguished: 2 },
+      ],
+    });
+    expect(chaos.duoEasterEggTitle).toBeUndefined();
+    expect(chaos.players[0].badge.title).toBe('厨房纵火犯');
+    expect(chaos.players[1].badge.title).toBe('首席消防员');
+
+    // Bumper + thrower
+    const playful = computeMatchSummary({
+      level,
+      score: 340,
+      ordersCompleted: 5,
+      ordersMissed: 0,
+      maxCombo: 2,
+      chefs: [
+        { seat: 0, nickname: 'A', appearance: PLAYERS[0].appearance },
+        { seat: 1, nickname: 'B', appearance: PLAYERS[1].appearance },
+      ],
+      stats: [
+        { ...baseStats, bumps: 9 },
+        { ...baseStats, throwsCaught: 4 },
+      ],
+    });
+    expect(playful.players[0].badge.title).toBe('人体路障');
+    expect(playful.players[1].badge.title).toBe('神级投手');
+  });
+});

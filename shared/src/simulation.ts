@@ -1,5 +1,6 @@
 import {
   DISH_RECIPES,
+  EMOTE_DEFS,
   INGREDIENT_META,
   canAddIngredientToCookware,
   canAddToPlate,
@@ -12,6 +13,7 @@ import type {
   ChefAppearance,
   ChefState,
   CookwareItem,
+  Direction,
   DishId,
   FloorItem,
   GameEvent,
@@ -19,12 +21,15 @@ import type {
   IngredientItem,
   Item,
   LevelDefinition,
+  MatchSummary,
   Order,
   PlateItem,
   PlayerInput,
   PlayerStats,
+  PlayerSummary,
   ThrownItem,
   TileState,
+  TitleBadge,
 } from './types.js';
 
 export interface SimPlayerInit {
@@ -49,6 +54,18 @@ const MAX_FIRES = 3;
 const DIRTY_PLATE_RETURN_TIME = 4.0;
 const MAX_ORDERS = 4;
 const WRONG_ORDER_PENALTY = 15;
+const THROW_SPEED = 7.5;
+const THROW_MAX_DIST = 3.5;
+const CONVEYOR_INTERVAL = 1.4;
+const EMOTE_DURATION = 2.5;
+const FLOOR_PICKUP_RADIUS = 1.1;
+
+const DIR_DELTA: Record<Direction, { dx: number; dy: number }> = {
+  up: { dx: 0, dy: -1 },
+  down: { dx: 0, dy: 1 },
+  left: { dx: -1, dy: 0 },
+  right: { dx: 1, dy: 0 },
+};
 
 function mulberry32(seed: number): () => number {
   let a = seed >>> 0;
@@ -122,6 +139,8 @@ export class KitchenSimulation {
   private floorItems: FloorItem[] = [];
   private orders: Order[] = [];
   private orderSpawnTimer = 10;
+  private conveyorTimer = 0;
+  private pendingSoloSwitch = false;
   private dirtyReturnQueue: Array<{ readyIn: number; plateId: string }> = [];
 
   private cookTargetSec = new Map<string, number>();
@@ -204,6 +223,9 @@ export class KitchenSimulation {
   }
 
   setPlayerInput(playerIndex: 0 | 1, input: PlayerInput): void {
+    if (this.soloMode && playerIndex === 0 && input.switchChefPressed) {
+      this.pendingSoloSwitch = true;
+    }
     const targetSeat: 0 | 1 = this.soloMode && playerIndex === 0 ? this.activeSoloChef : playerIndex;
     const prev = this.inputs[targetSeat];
     this.inputs[targetSeat] = {
@@ -211,7 +233,7 @@ export class KitchenSimulation {
       moveY: input.moveY,
       interactPressed: prev.interactPressed || input.interactPressed,
       dashThrowPressed: prev.dashThrowPressed || input.dashThrowPressed,
-      switchChefPressed: prev.switchChefPressed || Boolean(input.switchChefPressed),
+      switchChefPressed: false,
       emoteId: input.emoteId ?? prev.emoteId ?? null,
     };
   }
@@ -250,7 +272,36 @@ export class KitchenSimulation {
     this.tickCount++;
     this.timeRemaining = Math.max(0, this.timeRemaining - dt);
 
-    // Process chef movement, dashes, and edge-triggered actions
+    // Handle solo chef switch before movement
+    if (this.soloMode && this.pendingSoloSwitch) {
+      this.pendingSoloSwitch = false;
+      this.inputs[this.activeSoloChef] = idleInput();
+      this.activeSoloChef = this.activeSoloChef === 0 ? 1 : 0;
+    }
+
+    // Handle emotes & decay emote timers
+    for (const seat of [0, 1] as const) {
+      const chef = this.chefs[seat];
+      if (chef.emote) {
+        chef.emote.ttl -= dt;
+        if (chef.emote.ttl <= 0) chef.emote = null;
+      }
+      const inp = this.inputs[seat];
+      if (inp.emoteId) {
+        chef.emote = { emoteId: inp.emoteId, ttl: EMOTE_DURATION };
+        this.stats[seat].emotesSent++;
+        events.push({
+          type: 'emote',
+          x: chef.x,
+          y: chef.y,
+          seat,
+          text: EMOTE_DEFS[inp.emoteId].text,
+        });
+        inp.emoteId = null;
+      }
+    }
+
+    // Process chef movement, dashes, and throwing
     for (const seat of [0, 1] as const) {
       this.stepChefMovement(seat, dt, events);
     }
@@ -258,7 +309,7 @@ export class KitchenSimulation {
 
     this.refreshChefTargets();
 
-    // Process edge-triggered interact & dash/throw sequentially (prevents race duplication!)
+    // Process edge-triggered interact sequentially (prevents race duplication!)
     for (const seat of [0, 1] as const) {
       const inp = this.inputs[seat];
       if (inp.interactPressed) {
@@ -268,13 +319,18 @@ export class KitchenSimulation {
       }
       inp.dashThrowPressed = false;
       inp.switchChefPressed = false;
-      inp.emoteId = null;
     }
+
+    // Advance thrown items
+    this.stepThrownItems(dt, events);
 
     // Advance ongoing busy actions (chop, wash, extinguish)
     for (const seat of [0, 1] as const) {
       this.stepBusyAction(seat, dt, events);
     }
+
+    // Advance conveyor belts
+    this.stepConveyors(dt);
 
     // Advance cooking, burning, fire spread
     this.stepStovesAndFire(dt, events);
@@ -314,13 +370,38 @@ export class KitchenSimulation {
       my = 0;
     }
 
-    // Trigger dash when dashThrowPressed and not holding a throwable ingredient (throwing added in Task 4)
-    if (inp.dashThrowPressed && chef.dashCooldown <= 0 && !this.isThrowableHolding(chef.holding)) {
-      chef.dashTimer = DASH_DURATION;
-      chef.dashCooldown = DASH_COOLDOWN;
-      chef.busyAction = null;
-      chef.busyTile = null;
-      events.push({ type: 'dash', x: chef.x, y: chef.y, seat });
+    // Trigger throw if holding a throwable ingredient; else trigger dash
+    if (inp.dashThrowPressed) {
+      if (this.isThrowableHolding(chef.holding)) {
+        const thrownIng = chef.holding as IngredientItem;
+        chef.holding = null;
+        chef.busyAction = null;
+        chef.busyTile = null;
+        const flen = Math.hypot(chef.facingX, chef.facingY) || 1;
+        const dx = chef.facingX / flen;
+        const dy = chef.facingY / flen;
+        this.thrownItems.push({
+          id: this.allocId('throw'),
+          item: thrownIng,
+          throwerSeat: seat,
+          startX: chef.x,
+          startY: chef.y,
+          x: chef.x + dx * 0.35,
+          y: chef.y + dy * 0.35,
+          z: 0.25,
+          dirX: dx,
+          dirY: dy,
+          distanceTraveled: 0,
+          maxDistance: THROW_MAX_DIST,
+        });
+        events.push({ type: 'throw', x: chef.x, y: chef.y, seat });
+      } else if (chef.dashCooldown <= 0) {
+        chef.dashTimer = DASH_DURATION;
+        chef.dashCooldown = DASH_COOLDOWN;
+        chef.busyAction = null;
+        chef.busyTile = null;
+        events.push({ type: 'dash', x: chef.x, y: chef.y, seat });
+      }
     }
 
     let vx = 0;
@@ -420,10 +501,30 @@ export class KitchenSimulation {
     for (const seat of [0, 1] as const) {
       const chef = this.chefs[seat];
       const tile = this.findTargetTile(chef);
-      chef.targetTile = tile ? { x: tile.x, y: tile.y } : null;
-      chef.targetFloorItemId = null;
-      chef.interactHint = this.computeInteractHint(chef, tile);
+      if (tile) {
+        chef.targetTile = { x: tile.x, y: tile.y };
+        chef.targetFloorItemId = null;
+        chef.interactHint = this.computeInteractHint(chef, tile);
+      } else {
+        chef.targetTile = null;
+        const floorItem = !chef.holding ? this.findNearestFloorItem(chef) : null;
+        chef.targetFloorItemId = floorItem ? floorItem.id : null;
+        chef.interactHint = floorItem ? '捡起' : chef.holding ? '放地上' : '交互';
+      }
     }
+  }
+
+  private findNearestFloorItem(chef: ChefState): FloorItem | null {
+    let best: FloorItem | null = null;
+    let bestDist = FLOOR_PICKUP_RADIUS;
+    for (const fi of this.floorItems) {
+      const d = Math.hypot(fi.x - chef.x, fi.y - chef.y);
+      if (d <= bestDist) {
+        bestDist = d;
+        best = fi;
+      }
+    }
+    return best;
   }
 
   private findTargetTile(chef: ChefState): TileState | null {
@@ -495,7 +596,33 @@ export class KitchenSimulation {
   private handleInteract(seat: 0 | 1, events: GameEvent[]): void {
     const chef = this.chefs[seat];
     const targetPos = chef.targetTile;
-    if (!targetPos) return;
+    if (!targetPos) {
+      // Tier 2: floor item pickup or drop onto walkable floor
+      if (!chef.holding && chef.targetFloorItemId) {
+        const idx = this.floorItems.findIndex((f) => f.id === chef.targetFloorItemId);
+        if (idx !== -1) {
+          const picked = this.floorItems.splice(idx, 1)[0];
+          chef.holding = picked.item;
+          events.push({ type: 'pickup', x: picked.x, y: picked.y, seat });
+        }
+      } else if (chef.holding) {
+        const dropPos = this.findNearestWalkablePos(
+          chef.x + chef.facingX * 0.45,
+          chef.y + chef.facingY * 0.45,
+          chef.x,
+          chef.y
+        );
+        this.floorItems.push({
+          id: this.allocId('floor'),
+          x: dropPos.x,
+          y: dropPos.y,
+          item: chef.holding,
+        });
+        chef.holding = null;
+        events.push({ type: 'pickup', x: dropPos.x, y: dropPos.y, seat });
+      }
+      return;
+    }
     const tile = this.getTile(targetPos.x, targetPos.y);
     if (!tile) return;
 
@@ -989,6 +1116,192 @@ export class KitchenSimulation {
     });
   }
 
+  private findNearestWalkablePos(
+    targetX: number,
+    targetY: number,
+    fallbackX: number,
+    fallbackY: number
+  ): { x: number; y: number } {
+    const tx = Math.floor(targetX);
+    const ty = Math.floor(targetY);
+    if (this.isTileWalkable(tx, ty)) {
+      return {
+        x: Math.max(tx + 0.25, Math.min(tx + 0.75, targetX)),
+        y: Math.max(ty + 0.25, Math.min(ty + 0.75, targetY)),
+      };
+    }
+    let best: { x: number; y: number } | null = null;
+    let bestDist = Infinity;
+    for (let radius = 1; radius <= 2; radius++) {
+      for (let dy = -radius; dy <= radius; dy++) {
+        for (let dx = -radius; dx <= radius; dx++) {
+          const nx = tx + dx;
+          const ny = ty + dy;
+          if (!this.isTileWalkable(nx, ny)) continue;
+          const cx = nx + 0.5;
+          const cy = ny + 0.5;
+          const d = Math.hypot(cx - targetX, cy - targetY);
+          if (d < bestDist) {
+            bestDist = d;
+            best = { x: cx, y: cy };
+          }
+        }
+      }
+      if (best) return best;
+    }
+    return { x: fallbackX, y: fallbackY };
+  }
+
+  private stepThrownItems(dt: number, events: GameEvent[]): void {
+    for (let i = this.thrownItems.length - 1; i >= 0; i--) {
+      const th = this.thrownItems[i];
+      const stepDist = Math.min(THROW_SPEED * dt, th.maxDistance - th.distanceTraveled);
+      const nextX = th.x + th.dirX * stepDist;
+      const nextY = th.y + th.dirY * stepDist;
+      th.x = nextX;
+      th.y = nextY;
+      th.distanceTraveled += stepDist;
+      const t = Math.min(1, th.distanceTraveled / th.maxDistance);
+      th.z = Math.max(0, 4 * t * (1 - t) * 0.9);
+
+      // Check mid-air catch by partner (empty hands)
+      const partnerSeat: 0 | 1 = th.throwerSeat === 0 ? 1 : 0;
+      const partner = this.chefs[partnerSeat];
+      if (!partner.holding && Math.hypot(partner.x - th.x, partner.y - th.y) <= 0.65) {
+        partner.holding = th.item;
+        this.stats[th.throwerSeat].throwsCaught++;
+        events.push({ type: 'catch', x: partner.x, y: partner.y, seat: partnerSeat });
+        this.thrownItems.splice(i, 1);
+        continue;
+      }
+
+      // Check out-of-bounds or wall stop
+      const tx = Math.floor(th.x);
+      const ty = Math.floor(th.y);
+      const tile = this.getTile(tx, ty);
+      const hitBoundary = !tile || tile.type === 'wall';
+
+      if (hitBoundary || th.distanceTraveled >= th.maxDistance - 1e-4) {
+        this.resolveThrownLanding(th, tile, events);
+        this.thrownItems.splice(i, 1);
+      }
+    }
+  }
+
+  private resolveThrownLanding(th: ThrownItem, tile: TileState | undefined, events: GameEvent[]): void {
+    if (!tile) {
+      const pos = this.findNearestWalkablePos(th.x, th.y, th.startX, th.startY);
+      this.floorItems.push({ id: this.allocId('floor'), x: pos.x, y: pos.y, item: th.item });
+      return;
+    }
+
+    if (tile.type === 'river') {
+      events.push({ type: 'splash', x: tile.x + 0.5, y: tile.y + 0.5, seat: th.throwerSeat });
+      return;
+    }
+
+    if (tile.item?.kind === 'cookware') {
+      if (this.addIngredientToCookware(tile.item, th.item, th.throwerSeat)) {
+        this.stats[th.throwerSeat].throwsCaught++;
+        events.push({ type: 'catch', x: tile.x + 0.5, y: tile.y + 0.5, seat: th.throwerSeat });
+        return;
+      }
+    } else if (tile.item?.kind === 'plate') {
+      if (canAddToPlate(tile.item, th.item)) {
+        const comp = ingredientToPlateComponent(th.item)!;
+        tile.item.contents.push(comp);
+        this.stats[th.throwerSeat].throwsCaught++;
+        events.push({ type: 'catch', x: tile.x + 0.5, y: tile.y + 0.5, seat: th.throwerSeat });
+        return;
+      }
+    } else if (
+      !tile.item &&
+      (tile.type === 'counter' ||
+        tile.type === 'pass_counter' ||
+        tile.type === 'conveyor' ||
+        tile.type === 'chopping')
+    ) {
+      tile.item = th.item;
+      events.push({ type: 'pickup', x: tile.x + 0.5, y: tile.y + 0.5, seat: th.throwerSeat });
+      return;
+    }
+
+    // Fallback: bounce safely to nearest walkable floor tile (never overwrites occupied tile or held item)
+    const pos = this.findNearestWalkablePos(th.x, th.y, th.startX, th.startY);
+    this.floorItems.push({ id: this.allocId('floor'), x: pos.x, y: pos.y, item: th.item });
+  }
+
+  private stepConveyors(dt: number): void {
+    this.conveyorTimer += dt;
+    if (this.conveyorTimer < CONVEYOR_INTERVAL) return;
+    this.conveyorTimer -= CONVEYOR_INTERVAL;
+
+    const conveyors = this.tiles.filter((t) => t.type === 'conveyor' && t.conveyorDir && t.item !== null);
+    if (conveyors.length === 0) return;
+
+    const key = (t: TileState) => `${t.x},${t.y}`;
+    const targetMap = new Map<string, TileState>();
+    const moving = new Set<string>();
+
+    for (const c of conveyors) {
+      const delta = DIR_DELTA[c.conveyorDir!];
+      const next = this.getTile(c.x + delta.dx, c.y + delta.dy);
+      if (next && next.type === 'conveyor') {
+        targetMap.set(key(c), next);
+        moving.add(key(c));
+      }
+    }
+
+    // Prune blocked conveyors until fixed point (preserves full loops while enforcing backpressure!)
+    let changed = true;
+    while (changed) {
+      changed = false;
+      for (const srcKey of [...moving]) {
+        const dest = targetMap.get(srcKey)!;
+        const destKey = key(dest);
+        if (dest.item !== null && !moving.has(destKey)) {
+          moving.delete(srcKey);
+          changed = true;
+        }
+      }
+    }
+
+    // Prevent two conveyors merging into the same empty tile simultaneously
+    const claimedDest = new Set<string>();
+    const moves: Array<{ src: TileState; dest: TileState; item: Item }> = [];
+    for (const c of conveyors) {
+      const k = key(c);
+      if (!moving.has(k)) continue;
+      const dest = targetMap.get(k)!;
+      const dk = key(dest);
+      if (claimedDest.has(dk)) continue;
+      claimedDest.add(dk);
+      moves.push({ src: c, dest, item: c.item! });
+    }
+
+    for (const m of moves) {
+      m.src.item = null;
+    }
+    for (const m of moves) {
+      m.dest.item = m.item;
+    }
+  }
+
+  getSummary(): MatchSummary {
+    return computeMatchSummary({
+      level: this.level,
+      score: this.score,
+      ordersCompleted: this.ordersCompleted,
+      ordersMissed: this.ordersMissed,
+      maxCombo: this.maxCombo,
+      chefs: [
+        { seat: 0, nickname: this.chefs[0].nickname, appearance: this.chefs[0].appearance },
+        { seat: 1, nickname: this.chefs[1].nickname, appearance: this.chefs[1].appearance },
+      ],
+      stats: [this.stats[0], this.stats[1]],
+    });
+  }
+
   getSnapshot(): GameSnapshot {
     return {
       tick: this.tickCount,
@@ -1025,4 +1338,103 @@ export class KitchenSimulation {
       orders: this.orders.map((o) => ({ ...o })),
     };
   }
+}
+
+export interface MatchSummaryInput {
+  level: LevelDefinition;
+  score: number;
+  ordersCompleted: number;
+  ordersMissed: number;
+  maxCombo: number;
+  chefs: [
+    { seat: 0; nickname: string; appearance: ChefAppearance },
+    { seat: 1; nickname: string; appearance: ChefAppearance },
+  ];
+  stats: [PlayerStats, PlayerStats];
+}
+
+function pickTitleForPlayer(mine: PlayerStats, other: PlayerStats, taken: Set<string>): TitleBadge {
+  const candidates: Array<{ match: boolean; badge: TitleBadge }> = [
+    {
+      match: mine.firesCaused >= 1 && mine.firesCaused >= other.firesCaused,
+      badge: { title: '厨房纵火犯', description: `把锅点着了 ${mine.firesCaused} 次`, icon: '🔥' },
+    },
+    {
+      match: mine.firesExtinguished >= 1 && mine.firesExtinguished >= other.firesExtinguished,
+      badge: { title: '首席消防员', description: `英勇扑灭 ${mine.firesExtinguished} 处大火`, icon: '🧯' },
+    },
+    {
+      match: mine.bumps >= 8 && mine.bumps >= other.bumps,
+      badge: { title: '人体路障', description: `疯狂贴贴互撞 ${mine.bumps} 次`, icon: '💥' },
+    },
+    {
+      match: mine.throwsCaught >= 3 && mine.throwsCaught >= other.throwsCaught,
+      badge: { title: '神级投手', description: `隔空精准传菜 ${mine.throwsCaught} 次`, icon: '🎯' },
+    },
+    {
+      match: mine.dishesServed >= 1 && mine.dishesServed >= other.dishesServed,
+      badge: { title: '端盘大师', description: `稳稳送出 ${mine.dishesServed} 道好菜`, icon: '🍽️' },
+    },
+    {
+      match: mine.chops >= 1 && mine.chops >= other.chops,
+      badge: { title: '无情切菜机', description: `狂切食材 ${mine.chops} 份`, icon: '🔪' },
+    },
+    {
+      match: mine.washes >= 1 && mine.washes >= other.washes,
+      badge: { title: '洗碗小能手', description: `默默刷净 ${mine.washes} 个盘子`, icon: '🫧' },
+    },
+    {
+      match: true,
+      badge: { title: '氛围担当', description: `发送了 ${mine.emotesSent} 个可爱吐槽`, icon: '❤️' },
+    },
+  ];
+
+  for (const c of candidates) {
+    if (c.match && !taken.has(c.badge.title)) {
+      taken.add(c.badge.title);
+      return c.badge;
+    }
+  }
+  return { title: '默契帮厨', description: '一起把厨房撑起来啦', icon: '👨‍🍳' };
+}
+
+export function computeMatchSummary(input: MatchSummaryInput): MatchSummary {
+  const [s1, s2, s3] = input.level.starThresholds;
+  const stars: 0 | 1 | 2 | 3 = input.score >= s3 ? 3 : input.score >= s2 ? 2 : input.score >= s1 ? 1 : 0;
+  const totalFires = input.stats[0].firesCaused + input.stats[1].firesCaused;
+  const duoEasterEggTitle =
+    stars === 3 && totalFires === 0 && input.ordersMissed === 0 ? '神仙默契搭档' : undefined;
+
+  const taken = new Set<string>();
+  const badge0 = pickTitleForPlayer(input.stats[0], input.stats[1], taken);
+  const badge1 = pickTitleForPlayer(input.stats[1], input.stats[0], taken);
+
+  const players: [PlayerSummary, PlayerSummary] = [
+    {
+      seat: 0,
+      nickname: input.chefs[0].nickname,
+      appearance: { ...input.chefs[0].appearance },
+      stats: { ...input.stats[0] },
+      badge: badge0,
+    },
+    {
+      seat: 1,
+      nickname: input.chefs[1].nickname,
+      appearance: { ...input.chefs[1].appearance },
+      stats: { ...input.stats[1] },
+      badge: badge1,
+    },
+  ];
+
+  return {
+    levelId: input.level.id,
+    levelName: input.level.name,
+    score: input.score,
+    stars,
+    ordersCompleted: input.ordersCompleted,
+    ordersMissed: input.ordersMissed,
+    maxCombo: input.maxCombo,
+    players,
+    duoEasterEggTitle,
+  };
 }
