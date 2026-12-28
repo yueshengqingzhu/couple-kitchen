@@ -1,0 +1,17 @@
+{
+  "name": "@couple-kitchen/client",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc -p tsconfig.json --noEmit && vite build",
+    "preview": "vite preview --host"
+  },
+  "dependencies": {
+    "@couple-kitchen/shared": "*"
+  },
+  "devDependencies": {
+    "vite": "^6.0.5"
+  }
+}

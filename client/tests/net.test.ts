@@ -1,0 +1,56 @@
+import { describe, it, expect } from 'vitest';
+import { interpolateSnapshots, parseRoomCodeFromSearch } from '../src/net';
+import type { GameSnapshot } from '@couple-kitchen/shared';
+
+function makeSnap(tick: number, x0: number, y0: number): GameSnapshot {
+  const chefBase = {
+    nickname: 'A',
+    appearance: { color: '#ff7b7b' as const, hat: 'chef_hat' as const },
+    vx: 0,
+    vy: 0,
+    facingX: 1,
+    facingY: 0,
+    holding: null,
+    dashTimer: 0,
+    dashCooldown: 0,
+    busyAction: null,
+    busyTile: null,
+    targetTile: null,
+    targetFloorItemId: null,
+    interactHint: '交互',
+    emote: null,
+  };
+  return {
+    tick,
+    levelId: 1,
+    timeRemaining: 180,
+    score: 0,
+    combo: 0,
+    soloMode: false,
+    activeSoloChef: 0,
+    chefs: [
+      { ...chefBase, seat: 0, x: x0, y: y0 },
+      { ...chefBase, seat: 1, x: 10, y: 5 },
+    ],
+    tiles: [],
+    thrownItems: [],
+    floorItems: [],
+    orders: [],
+  };
+}
+
+describe('client net helpers', () => {
+  it('interpolates chef positions smoothly between snapshots', () => {
+    const prev = makeSnap(1, 2, 4);
+    const curr = makeSnap(2, 4, 8);
+    const mid = interpolateSnapshots(prev, curr, 0.5);
+    expect(mid.chefs[0].x).toBeCloseTo(3, 4);
+    expect(mid.chefs[0].y).toBeCloseTo(6, 4);
+  });
+
+  it('parses uppercase 4-char room code from URL query string', () => {
+    expect(parseRoomCodeFromSearch('?room=ab34')).toBe('AB34');
+    expect(parseRoomCodeFromSearch('?foo=1&room=xy7k')).toBe('XY7K');
+    expect(parseRoomCodeFromSearch('')).toBeNull();
+  });
+});

@@ -1,0 +1,17 @@
+{
+  "name": "情侣分手厨房",
+  "short_name": "分手厨房",
+  "description": "双人实时联机手机横屏厨房大作战",
+  "start_url": "/",
+  "display": "standalone",
+  "orientation": "landscape",
+  "background_color": "#fff5e6",
+  "theme_color": "#ff7b7b",
+  "icons": [
+    {
+      "src": "/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml"
+    }
+  ]
+}
