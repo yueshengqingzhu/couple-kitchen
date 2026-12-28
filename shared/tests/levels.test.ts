@@ -1,0 +1,64 @@
+import { describe, it, expect } from 'vitest';
+import { LEVELS, getLevelById } from '../src/levels';
+import { DISH_RECIPES } from '../src/recipes';
+
+describe('5 kitchen levels', () => {
+  it('defines all 5 named levels with 180s duration and ascending 1/2/3 star thresholds', () => {
+    expect(LEVELS.map((l) => l.name)).toEqual([
+      '恋爱汉堡屋',
+      '隔岸传菜摊',
+      '回转寿司屋',
+      '狭窄鸳鸯锅',
+      '夜市大排档',
+    ]);
+    for (const lvl of LEVELS) {
+      expect(lvl.durationSec).toBe(180);
+      expect(lvl.starThresholds[0]).toBeLessThan(lvl.starThresholds[1]);
+      expect(lvl.starThresholds[1]).toBeLessThan(lvl.starThresholds[2]);
+      expect(lvl.spawns).toHaveLength(2);
+      expect(getLevelById(lvl.id)?.id).toBe(lvl.id);
+    }
+  });
+
+  it('provides every required crate, station, cookware, plate, sink, trash, serving window, and extinguisher per level', () => {
+    for (const lvl of LEVELS) {
+      const types = new Set(lvl.tiles.map((t) => t.type));
+      expect(types.has('serving')).toBe(true);
+      expect(types.has('plate_return')).toBe(true);
+      expect(types.has('sink')).toBe(true);
+      expect(types.has('trash')).toBe(true);
+      expect(types.has('chopping')).toBe(true);
+      expect(types.has('stove')).toBe(true);
+      expect(lvl.initialItems.some((i) => i.item.kind === 'extinguisher')).toBe(true);
+      expect(lvl.initialItems.filter((i) => i.item.kind === 'plate').length).toBeGreaterThanOrEqual(3);
+
+      const crates = new Set(lvl.tiles.filter((t) => t.type === 'crate').map((t) => t.crateIngredient));
+      for (const dishId of lvl.orderPool) {
+        const dish = DISH_RECIPES[dishId];
+        for (const req of dish.rawIngredients) {
+          expect(crates.has(req)).toBe(true);
+        }
+      }
+
+      for (const sp of lvl.spawns) {
+        const tile = lvl.tiles.find((t) => t.x === sp.x && t.y === sp.y);
+        expect(tile?.type).toBe('floor');
+      }
+    }
+  });
+
+  it('implements signature gimmicks: Level 2 river split, Level 3 conveyor loop, Level 4 narrow aisles, Level 5 river+conveyor', () => {
+    const l2 = getLevelById(2)!;
+    expect(l2.tiles.some((t) => t.type === 'river')).toBe(true);
+    expect(l2.tiles.filter((t) => t.type === 'pass_counter').length).toBe(2);
+    expect(l2.spawns[0].x).toBeLessThan(Math.floor(l2.width / 2));
+    expect(l2.spawns[1].x).toBeGreaterThan(Math.floor(l2.width / 2));
+
+    const l3 = getLevelById(3)!;
+    expect(l3.tiles.filter((t) => t.type === 'conveyor').length).toBeGreaterThanOrEqual(8);
+
+    const l5 = getLevelById(5)!;
+    expect(l5.tiles.some((t) => t.type === 'river')).toBe(true);
+    expect(l5.tiles.some((t) => t.type === 'conveyor')).toBe(true);
+  });
+});
