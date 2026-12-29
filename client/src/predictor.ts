@@ -76,7 +76,9 @@ export class LocalChefPredictor {
   private visualErrX = 0;
   private visualErrY = 0;
   private pendingCmds: PendingCommand[] = [];
-  private tileMap = new Map<string, TileState>();
+  private tileGrid: (TileState | undefined)[] = [];
+  private gridWidth = 14;
+  private gridHeight = 8;
 
   reset(): void {
     this.initialized = false;
@@ -89,7 +91,7 @@ export class LocalChefPredictor {
     this.visualErrX = 0;
     this.visualErrY = 0;
     this.pendingCmds = [];
-    this.tileMap.clear();
+    this.tileGrid.length = 0;
   }
 
   getPendingCount(): number {
@@ -97,7 +99,8 @@ export class LocalChefPredictor {
   }
 
   private getTile = (tx: number, ty: number): TileState | undefined => {
-    return this.tileMap.get(`${tx},${ty}`);
+    if (tx < 0 || ty < 0 || tx >= this.gridWidth || ty >= this.gridHeight) return undefined;
+    return this.tileGrid[ty * this.gridWidth + tx];
   };
 
   /**
@@ -122,9 +125,20 @@ export class LocalChefPredictor {
     }
     this.lastServerTick = authSnap.tick;
 
-    this.tileMap.clear();
+    let maxX = 13;
+    let maxY = 7;
     for (const t of authSnap.tiles) {
-      this.tileMap.set(`${t.x},${t.y}`, t);
+      if (t.x > maxX) maxX = t.x;
+      if (t.y > maxY) maxY = t.y;
+    }
+    this.gridWidth = maxX + 1;
+    this.gridHeight = maxY + 1;
+    const needed = this.gridWidth * this.gridHeight;
+    if (this.tileGrid.length !== needed) {
+      this.tileGrid = new Array(needed);
+    }
+    for (const t of authSnap.tiles) {
+      this.tileGrid[t.y * this.gridWidth + t.x] = t;
     }
 
     const hardReset =

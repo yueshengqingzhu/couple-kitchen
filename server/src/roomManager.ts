@@ -539,11 +539,15 @@ export class RoomManager {
           });
         } else {
           const snap = room.simulation.getSnapshot();
+          const hasEvent = events.length > 0;
           const anyActive =
-            events.length > 0 ||
             snap.chefs.some((c) => Math.abs(c.vx) + Math.abs(c.vy) > 0.05 || c.busyAction !== null) ||
             snap.thrownItems.length > 0;
-          if (anyActive || room.snapshotCounter % 2 === 0) {
+          // 30Hz instant on game events, 20Hz while actively moving/flying, 15Hz when idle
+          const shouldSend =
+            hasEvent ||
+            (anyActive ? room.snapshotCounter % 3 !== 0 : room.snapshotCounter % 2 === 0);
+          if (shouldSend) {
             updates.push({
               room,
               roomStateChanged: false,

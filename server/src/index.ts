@@ -4,7 +4,14 @@ import path from 'node:path';
 import os from 'node:os';
 import { fileURLToPath } from 'node:url';
 import { WebSocketServer, WebSocket } from 'ws';
-import type { ChefAppearance, ClientMessage, EmoteId, PlayerInput, ServerMessage } from '@couple-kitchen/shared';
+import {
+  packSnapshotForWire,
+  type ChefAppearance,
+  type ClientMessage,
+  type EmoteId,
+  type PlayerInput,
+  type ServerMessage,
+} from '@couple-kitchen/shared';
 import { RoomManager, type ManagedRoom } from './roomManager.js';
 
 function isRecord(v: unknown): v is Record<string, unknown> {
@@ -135,6 +142,10 @@ export function createGameServer(opts: GameServerOptions = {}) {
 
   function send(ws: WebSocket | undefined, msg: ServerMessage): void {
     if (!ws || ws.readyState !== WebSocket.OPEN) return;
+    if (msg.type === 'snapshot') {
+      ws.send(JSON.stringify({ type: 'snapshot', snapshot: packSnapshotForWire(msg.snapshot), events: msg.events }));
+      return;
+    }
     ws.send(JSON.stringify(msg));
   }
 
@@ -194,7 +205,12 @@ export function createGameServer(opts: GameServerOptions = {}) {
     fs.createReadStream(safePath).pipe(res);
   });
 
-  const wss = new WebSocketServer({ server: httpServer, path: '/ws', maxPayload: 16 * 1024 });
+  const wss = new WebSocketServer({
+    server: httpServer,
+    path: '/ws',
+    maxPayload: 16 * 1024,
+    perMessageDeflate: false,
+  });
   const aliveSockets = new Set<string>();
 
   wss.on('connection', (ws) => {

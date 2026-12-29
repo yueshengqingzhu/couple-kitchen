@@ -36,6 +36,11 @@ export class KitchenRenderer {
   private width = 960;
   private height = 540;
   private lastRenderMs = 0;
+  private isMobileGpu: boolean;
+  private fastMode = false;
+  private bloomActive = true;
+  private slowFrameStreak = 0;
+  private avgFrameMs = 16.6;
 
   private baseCamPos = new THREE.Vector3(7, 13.8, 12.6);
   private lookTarget = new THREE.Vector3(7, 0.1, 3.85);
@@ -44,13 +49,23 @@ export class KitchenRenderer {
 
   constructor(canvas: HTMLCanvasElement) {
     this.canvas = canvas;
+    this.isMobileGpu =
+      typeof window !== 'undefined' &&
+      (('ontouchstart' in window) || navigator.maxTouchPoints > 0 || Math.min(window.innerWidth, window.innerHeight) <= 540);
+    try {
+      this.fastMode = localStorage.getItem('ck_fast_mode') === '1';
+    } catch {
+      this.fastMode = false;
+    }
+    this.bloomActive = !this.fastMode;
+
     this.webgl = new THREE.WebGLRenderer({
       canvas,
       antialias: true,
       powerPreference: 'high-performance',
     });
     this.webgl.shadowMap.enabled = true;
-    this.webgl.shadowMap.type = THREE.PCFSoftShadowMap;
+    this.webgl.shadowMap.type = this.isMobileGpu ? THREE.PCFShadowMap : THREE.PCFSoftShadowMap;
     this.webgl.outputColorSpace = THREE.SRGBColorSpace;
     this.webgl.toneMapping = THREE.ACESFilmicToneMapping;
     this.webgl.toneMappingExposure = 0.88;
@@ -70,7 +85,8 @@ export class KitchenRenderer {
     this.sunLight = new THREE.DirectionalLight(0xfff0d2, 1.62);
     this.sunLight.position.set(12, 17, 13);
     this.sunLight.castShadow = true;
-    this.sunLight.shadow.mapSize.set(2048, 2048);
+    const shadowRes = this.isMobileGpu ? 1024 : 2048;
+    this.sunLight.shadow.mapSize.set(shadowRes, shadowRes);
     this.sunLight.shadow.radius = 2.6;
     this.sunLight.shadow.camera.near = 2;
     this.sunLight.shadow.camera.far = 48;
@@ -113,16 +129,17 @@ export class KitchenRenderer {
     void kayKitAssets.preload();
     void kenneyAssets.preload();
 
-    // Selective HDR Bloom post-processing (high 1.65 threshold = ONLY glowing lamps, fire, portals & lava glow; zero snow/floor washout!)
+    // Selective HDR Bloom post-processing (mobile-smart: no heavy 4x MSAA FBO on mobile + auto FPS fallback!)
     try {
       const rt = new THREE.WebGLRenderTarget(this.width, this.height, {
         type: THREE.HalfFloatType,
-        samples: 4,
+        samples: this.isMobileGpu ? 0 : 4,
       });
       const composer = new EffectComposer(this.webgl, rt);
       composer.addPass(new RenderPass(this.scene, this.camera));
+      const bloomScale = this.isMobileGpu ? 0.5 : 1.0;
       const bloom = new UnrealBloomPass(
-        new THREE.Vector2(this.width, this.height),
+        new THREE.Vector2(Math.round(this.width * bloomScale), Math.round(this.height * bloomScale)),
         0.16, // crisp subtle warm glow strength
         0.32, // tight natural halo radius
         1.65 // high HDR threshold so sunlit white snow & cream tiles NEVER wash out!
@@ -135,6 +152,7 @@ export class KitchenRenderer {
       this.composer = null;
       this.bloomPass = null;
     }
+    this.fx.setLowPerfMode(this.fastMode || this.isMobileGpu);
 
     this.chefs = [new ChefRig3D('#ff7b7b'), new ChefRig3D('#6ec6ff')];
     this.scene.add(this.chefs[0].root, this.chefs[1].root);
@@ -147,11 +165,29 @@ export class KitchenRenderer {
     this.resize();
   }
 
+  isFastMode(): boolean {
+    return this.fastMode;
+  }
+
+  setFastMode(fast: boolean): void {
+    this.fastMode = fast;
+    this.bloomActive = !fast;
+    this.slowFrameStreak = 0;
+    this.fx.setLowPerfMode(fast || this.isMobileGpu);
+    try {
+      localStorage.setItem('ck_fast_mode', fast ? '1' : '0');
+    } catch {
+      // ignore
+    }
+    this.resize();
+  }
+
   resize(): void {
     const rect = this.canvas.getBoundingClientRect();
     this.width = Math.max(320, rect.width || window.innerWidth);
     this.height = Math.max(200, rect.height || window.innerHeight);
-    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    const maxDpr = this.fastMode ? 1.15 : this.isMobileGpu ? 1.5 : 2;
+    const dpr = Math.min(window.devicePixelRatio || 1, maxDpr);
 
     this.webgl.setPixelRatio(dpr);
     this.webgl.setSize(this.width, this.height, false);
@@ -160,7 +196,8 @@ export class KitchenRenderer {
       this.composer.setSize(this.width, this.height);
     }
     if (this.bloomPass) {
-      this.bloomPass.setSize(this.width, this.height);
+      const bs = this.isMobileGpu ? 0.5 : 1.0;
+      this.bloomPass.setSize(Math.round(this.width * bs), Math.round(this.height * bs));
     }
     this.camera.aspect = this.width / this.height;
     this.camera.updateProjectionMatrix();
@@ -237,6 +274,8 @@ export class KitchenRenderer {
           this.themeAccentLight.intensity = 0;
         }
         this.stage.buildForLevel(level);
+        // Pre-compile WebGL shaders once on level entry to prevent first-walk micro-stutters!
+        this.webgl.compile(this.scene, this.camera);
       }
     }
 
@@ -285,7 +324,20 @@ export class KitchenRenderer {
       this.lookTarget.z + this.camPanZ * 0.6
     );
 
-    if (this.composer) {
+    // Adaptive FPS guard: if a mobile GPU struggles with Bloom (<38fps for ~1.2s), smoothly disable Bloom to lock 60fps!
+    const rawFrameMs = dt * 1000;
+    this.avgFrameMs = this.avgFrameMs * 0.92 + rawFrameMs * 0.08;
+    if (this.bloomActive && this.composer && this.avgFrameMs > 26) {
+      this.slowFrameStreak++;
+      if (this.slowFrameStreak > 45) {
+        this.bloomActive = false;
+        this.fx.setLowPerfMode(true);
+      }
+    } else {
+      this.slowFrameStreak = Math.max(0, this.slowFrameStreak - 1);
+    }
+
+    if (this.composer && this.bloomActive) {
       this.composer.render();
     } else {
       this.webgl.render(this.scene, this.camera);

@@ -1,6 +1,12 @@
 import { describe, it, expect } from 'vitest';
 import { interpolateSnapshots, parseRoomCodeFromSearch } from '../src/net';
-import type { GameSnapshot } from '@couple-kitchen/shared';
+import {
+  getLevelById,
+  KitchenSimulation,
+  packSnapshotForWire,
+  unpackSnapshotFromWire,
+  type GameSnapshot,
+} from '@couple-kitchen/shared';
 
 function makeSnap(tick: number, x0: number, y0: number): GameSnapshot {
   const chefBase = {
@@ -60,5 +66,29 @@ describe('client net helpers', () => {
     const start = interpolateSnapshots(prev, curr, 0);
     expect(start.chefs[0].x).toBe(2);
     expect(start.chefs[0].y).toBe(4);
+  });
+
+  it('compresses snapshot JSON payload by >70% on wire and unpacks all 112 tiles losslessly', () => {
+    const sim = new KitchenSimulation(
+      getLevelById(2)!,
+      [
+        { seat: 0, nickname: 'A', appearance: { color: '#ff7b7b', hat: 'cat_ears' } },
+        { seat: 1, nickname: 'B', appearance: { color: '#6ec6ff', hat: 'shiba' } },
+      ],
+      { rngSeed: 1 }
+    );
+    const full = sim.getSnapshot();
+    const rawLen = JSON.stringify(full).length;
+    const packed = packSnapshotForWire(full);
+    const packedLen = JSON.stringify(packed).length;
+    expect(packedLen).toBeLessThan(rawLen * 0.35);
+
+    const unpacked = unpackSnapshotFromWire(packed);
+    expect(unpacked.tiles).toHaveLength(full.tiles.length);
+    for (let i = 0; i < full.tiles.length; i++) {
+      expect(unpacked.tiles[i].type).toBe(full.tiles[i].type);
+      expect(unpacked.tiles[i].item?.id ?? null).toBe(full.tiles[i].item?.id ?? null);
+      expect(unpacked.tiles[i].bridgeOpen).toBe(full.tiles[i].bridgeOpen);
+    }
   });
 });

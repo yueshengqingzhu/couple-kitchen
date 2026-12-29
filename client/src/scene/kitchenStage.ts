@@ -46,6 +46,20 @@ const G_CYL = new THREE.CylinderGeometry(1, 1, 1, 16);
 const G_SPHERE = new THREE.SphereGeometry(1, 14, 12);
 const G_TORUS = new THREE.TorusGeometry(1, 0.22, 10, 18);
 const G_CONE = new THREE.ConeGeometry(1, 1, 12);
+const G_FLOOR_RING = new THREE.RingGeometry(0.28, 0.38, 20);
+const G_THROWN_SHADOW = new THREE.CircleGeometry(0.24, 16);
+const MAT_FLOOR_RING = new THREE.MeshBasicMaterial({
+  color: 0xffd166,
+  transparent: true,
+  opacity: 0.78,
+  side: THREE.DoubleSide,
+});
+const MAT_THROWN_SHADOW = new THREE.MeshBasicMaterial({
+  color: 0x1e130c,
+  transparent: true,
+  opacity: 0.24,
+  depthWrite: false,
+});
 
 interface CrateAnim {
   lidPivot: THREE.Group;
@@ -1861,11 +1875,8 @@ export class KitchenStage3D {
         const itemModel = buildItem3D(fi.item);
         itemModel.scale.setScalar(0.88);
         wrap.add(itemModel);
-        // Subtle pulsing golden locator ring so dropped items never get lost on the floor!
-        const locRing = new THREE.Mesh(
-          new THREE.RingGeometry(0.28, 0.38, 20),
-          new THREE.MeshBasicMaterial({ color: 0xffd166, transparent: true, opacity: 0.78, side: THREE.DoubleSide })
-        );
+        // Reuse shared golden locator ring (zero per-drop geometry/material allocation!)
+        const locRing = new THREE.Mesh(G_FLOOR_RING, MAT_FLOOR_RING);
         locRing.rotation.x = -Math.PI / 2;
         locRing.position.y = -0.015;
         wrap.add(locRing);
@@ -1891,15 +1902,7 @@ export class KitchenStage3D {
         if (entry) this.dynamicItemsGroup.remove(entry.group, entry.shadow);
         const group = buildItem3D(th.item);
         group.scale.setScalar(0.98);
-        const shadow = new THREE.Mesh(
-          new THREE.CircleGeometry(0.24, 16),
-          new THREE.MeshBasicMaterial({
-            color: 0x1e130c,
-            transparent: true,
-            opacity: 0.28,
-            depthWrite: false,
-          })
-        );
+        const shadow = new THREE.Mesh(G_THROWN_SHADOW, MAT_THROWN_SHADOW);
         shadow.rotation.x = -Math.PI / 2;
         this.dynamicItemsGroup.add(group, shadow);
         entry = { sig, group, shadow };
@@ -1912,7 +1915,6 @@ export class KitchenStage3D {
       const sScale = Math.max(0.45, 1.0 - th.z * 0.42);
       entry.shadow.position.set(th.x, 0.035, th.y);
       entry.shadow.scale.setScalar(sScale);
-      (entry.shadow.material as THREE.MeshBasicMaterial).opacity = Math.max(0.1, 0.3 - th.z * 0.14);
     }
   }
 }

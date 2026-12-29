@@ -217,6 +217,11 @@ const ui = new UIController(
       sound.setMuted(next);
       return next;
     },
+    onToggleFastMode() {
+      const next = !renderer.isFastMode();
+      renderer.setFastMode(next);
+      return next;
+    },
     onEmote(id) {
       sound.unlock();
       input.triggerEmote(id);
@@ -234,7 +239,8 @@ const ui = new UIController(
       input.triggerSwitchChef();
     },
   },
-  sound.isMuted()
+  sound.isMuted(),
+  renderer.isFastMode()
 );
 
 const joystickZone = document.getElementById('joystick-zone')!;

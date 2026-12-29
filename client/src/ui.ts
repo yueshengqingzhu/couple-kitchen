@@ -86,6 +86,7 @@ export interface UIHandlers {
   onRematch: () => void;
   onNextLevel: (nextLevelId: number) => void;
   onToggleMute: () => boolean;
+  onToggleFastMode: () => boolean;
   onEmote: (id: EmoteId) => void;
   onInteractTouch: () => void;
   onDashThrowTouch: () => void;
@@ -150,6 +151,7 @@ export class UIController {
   private hudStarIcons = el<HTMLElement>('hud-star-icons');
   private hudNextStar = el<HTMLElement>('hud-next-star');
   private btnMute = el<HTMLButtonElement>('btn-mute');
+  private btnPerfMode = el<HTMLButtonElement>('btn-perf-mode');
   private btnToggleOrders = el<HTMLButtonElement>('btn-toggle-orders');
   private btnSwitchChef = el<HTMLButtonElement>('btn-switch-chef');
   private btnInteract = el<HTMLButtonElement>('btn-interact');
@@ -179,10 +181,11 @@ export class UIController {
   private currentAtlasLevelId = -1;
   private bannerTimers: number[] = [];
 
-  constructor(handlers: UIHandlers, initialMuted: boolean) {
+  constructor(handlers: UIHandlers, initialMuted: boolean, initialFastMode = false) {
     this.handlers = handlers;
     this.profile = this.loadProfile();
     this.btnMute.textContent = initialMuted ? '🔇' : '🔊';
+    this.btnPerfMode.textContent = initialFastMode ? '⚡' : '✨';
     this.setupHome();
     this.setupLobby();
     this.setupGameControls();
@@ -454,6 +457,12 @@ export class UIController {
     this.btnMute.addEventListener('click', () => {
       const muted = this.handlers.onToggleMute();
       this.btnMute.textContent = muted ? '🔇' : '🔊';
+    });
+
+    this.btnPerfMode.addEventListener('click', () => {
+      const fast = this.handlers.onToggleFastMode();
+      this.btnPerfMode.textContent = fast ? '⚡' : '✨';
+      this.showToast(fast ? '⚡ 已切换至流畅模式（省电稳帧）' : '✨ 已切换至精致画质（暖光泛光）', 1800);
     });
 
     el<HTMLButtonElement>('btn-game-exit').addEventListener('click', () => {

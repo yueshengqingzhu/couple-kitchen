@@ -1,11 +1,12 @@
-import type {
-  ChefAppearance,
-  ClientMessage,
-  GameEvent,
-  GameSnapshot,
-  MatchSummary,
-  RoomState,
-  ServerMessage,
+import {
+  unpackSnapshotFromWire,
+  type ChefAppearance,
+  type ClientMessage,
+  type GameEvent,
+  type GameSnapshot,
+  type MatchSummary,
+  type RoomState,
+  type ServerMessage,
 } from '@couple-kitchen/shared';
 
 export function parseRoomCodeFromSearch(search: string): string | null {
@@ -249,16 +250,17 @@ export class GameClient {
       }
       case 'snapshot': {
         const now = performance.now();
+        const unpacked = unpackSnapshotFromWire(msg.snapshot);
         const prev = this.snapBuffer[this.snapBuffer.length - 1];
         // Reset buffer cleanly on level switch or rematch tick reset
-        if (prev && (prev.snap.levelId !== msg.snapshot.levelId || msg.snapshot.tick < prev.snap.tick)) {
+        if (prev && (prev.snap.levelId !== unpacked.levelId || unpacked.tick < prev.snap.tick)) {
           this.clearSnapshotBuffer();
         }
-        this.snapBuffer.push({ snap: msg.snapshot, recvMs: now });
+        this.snapBuffer.push({ snap: unpacked, recvMs: now });
         if (this.snapBuffer.length > 12) {
           this.snapBuffer.shift();
         }
-        this.callbacks.onSnapshot?.(msg.snapshot, msg.events);
+        this.callbacks.onSnapshot?.(unpacked, msg.events);
         break;
       }
       case 'match_summary': {

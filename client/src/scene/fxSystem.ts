@@ -3,11 +3,14 @@ import { resolveCookwareResult, type GameEvent, type GameSnapshot } from '@coupl
 
 interface Particle3D {
   mesh: THREE.Mesh;
+  mat: THREE.MeshBasicMaterial;
+  active: boolean;
   vx: number;
   vy: number;
   vz: number;
   gravity: number;
   growRate: number;
+  baseOpacity: number;
   life: number;
   maxLife: number;
 }
@@ -19,10 +22,21 @@ interface FloatingPopup {
   maxLife: number;
 }
 
-const G_SPHERE = new THREE.SphereGeometry(1, 8, 6);
-const MAX_PARTICLES = 220;
+const G_SPHERE = new THREE.SphereGeometry(1, 7, 5);
+const MAX_PARTICLES = 150;
+const popupTexCache = new Map<string, THREE.CanvasTexture>();
 
-function makePopupTexture(text: string, color: string): THREE.CanvasTexture {
+function getPopupTexture(text: string, color: string): THREE.CanvasTexture {
+  const key = `${text}|${color}`;
+  const cached = popupTexCache.get(key);
+  if (cached) return cached;
+  if (popupTexCache.size >= 64) {
+    const firstKey = popupTexCache.keys().next().value;
+    if (firstKey) {
+      popupTexCache.get(firstKey)?.dispose();
+      popupTexCache.delete(firstKey);
+    }
+  }
   const c = document.createElement('canvas');
   c.width = 220;
   c.height = 80;
@@ -37,16 +51,51 @@ function makePopupTexture(text: string, color: string): THREE.CanvasTexture {
   ctx.fillText(text, 110, 42);
   const t = new THREE.CanvasTexture(c);
   t.colorSpace = THREE.SRGBColorSpace;
+  popupTexCache.set(key, t);
   return t;
 }
 
 export class FxSystem3D {
   readonly root = new THREE.Group();
-  private particles: Particle3D[] = [];
+  private pool: Particle3D[] = [];
+  private poolCursor = 0;
   private popups: FloatingPopup[] = [];
   private ambientAccum = 0;
+  private lowPerfMode = false;
 
   shakeIntensity = 0;
+
+  constructor() {
+    // Pre-allocate zero-GC particle pool (eliminates runtime Mesh/Material allocs & GC hitches!)
+    for (let i = 0; i < MAX_PARTICLES; i++) {
+      const mat = new THREE.MeshBasicMaterial({
+        color: 0xffffff,
+        transparent: true,
+        opacity: 0,
+        depthWrite: false,
+      });
+      const mesh = new THREE.Mesh(G_SPHERE, mat);
+      mesh.visible = false;
+      this.root.add(mesh);
+      this.pool.push({
+        mesh,
+        mat,
+        active: false,
+        vx: 0,
+        vy: 0,
+        vz: 0,
+        gravity: 0,
+        growRate: 0,
+        baseOpacity: 0.9,
+        life: 0,
+        maxLife: 1,
+      });
+    }
+  }
+
+  setLowPerfMode(enabled: boolean): void {
+    this.lowPerfMode = enabled;
+  }
 
   addShake(amount: number): void {
     this.shakeIntensity = Math.min(0.45, Math.max(this.shakeIntensity, amount));
@@ -64,35 +113,28 @@ export class FxSystem3D {
     life: number,
     opts: { gravity?: number; growRate?: number; opacity?: number } = {}
   ): void {
-    if (this.particles.length >= MAX_PARTICLES) {
-      const oldest = this.particles.shift()!;
-      this.root.remove(oldest.mesh);
-      (oldest.mesh.material as THREE.Material).dispose();
-    }
-    const mat = new THREE.MeshBasicMaterial({
-      color,
-      transparent: true,
-      opacity: opts.opacity ?? 0.92,
-    });
-    const mesh = new THREE.Mesh(G_SPHERE, mat);
-    mesh.position.set(x, y, z);
-    mesh.scale.setScalar(size);
-    this.root.add(mesh);
-    this.particles.push({
-      mesh,
-      vx,
-      vy,
-      vz,
-      gravity: opts.gravity ?? 0,
-      growRate: opts.growRate ?? 0,
-      life,
-      maxLife: life,
-    });
+    const slot = this.pool[this.poolCursor];
+    this.poolCursor = (this.poolCursor + 1) % MAX_PARTICLES;
+    slot.active = true;
+    slot.mesh.visible = true;
+    slot.mesh.position.set(x, y, z);
+    slot.mesh.scale.setScalar(size);
+    slot.mat.color.setHex(color);
+    slot.baseOpacity = opts.opacity ?? 0.9;
+    slot.mat.opacity = slot.baseOpacity;
+    slot.vx = vx;
+    slot.vy = vy;
+    slot.vz = vz;
+    slot.gravity = opts.gravity ?? 0;
+    slot.growRate = opts.growRate ?? 0;
+    slot.life = life;
+    slot.maxLife = life;
   }
 
   private spawnBurst(x: number, y: number, z: number, color: number, count: number, speed = 2.4, size = 0.09): void {
-    for (let i = 0; i < count; i++) {
-      const ang = (Math.PI * 2 * i) / count + Math.random() * 0.5;
+    const actualCount = this.lowPerfMode ? Math.max(4, Math.round(count * 0.55)) : count;
+    for (let i = 0; i < actualCount; i++) {
+      const ang = (Math.PI * 2 * i) / actualCount + Math.random() * 0.5;
       const spd = speed * (0.5 + Math.random() * 0.7);
       this.spawnSphere(
         x,
@@ -110,7 +152,7 @@ export class FxSystem3D {
   }
 
   private spawnPopup(x: number, y: number, z: number, text: string, color: string): void {
-    const tex = makePopupTexture(text, color);
+    const tex = getPopupTexture(text, color);
     const mat = new THREE.SpriteMaterial({ map: tex, transparent: true, depthTest: false });
     const sprite = new THREE.Sprite(mat);
     sprite.position.set(x, y, z);
@@ -208,9 +250,10 @@ export class FxSystem3D {
   update(snapshot: GameSnapshot, dt: number): void {
     this.shakeIntensity = Math.max(0, this.shakeIntensity - dt * 1.4);
 
-    // Emit continuous Overcooked environmental & action particles
+    // Emit continuous Overcooked environmental & action particles (throttled cleanly in lowPerfMode)
     this.ambientAccum += dt;
-    if (this.ambientAccum >= 0.085) {
+    const emitInterval = this.lowPerfMode ? 0.14 : 0.095;
+    if (this.ambientAccum >= emitInterval) {
       this.ambientAccum = 0;
 
       // Chef continuous action FX (chopping crumbs, soap bubbles, extinguisher foam cone, dash trail, ice skate frost, heart aura!)
@@ -488,32 +531,16 @@ export class FxSystem3D {
           }
         }
       }
-
-      // Gentle drifting 3D snowflakes across Level 8 Glacier Ice Kitchen!
-      if (snapshot.levelId === 8 && Math.random() > 0.35) {
-        this.spawnSphere(
-          Math.random() * 14,
-          4.2,
-          Math.random() * 8,
-          (Math.random() - 0.5) * 0.45,
-          -1.25,
-          0.25,
-          0.065,
-          0xffffff,
-          2.6,
-          { opacity: 0.78 }
-        );
-      }
     }
 
-    // Step particles
-    for (let i = this.particles.length - 1; i >= 0; i--) {
-      const p = this.particles[i];
+    // Step pooled particles (zero allocations / zero GC!)
+    for (let i = 0; i < MAX_PARTICLES; i++) {
+      const p = this.pool[i];
+      if (!p.active) continue;
       p.life -= dt;
       if (p.life <= 0) {
-        this.root.remove(p.mesh);
-        (p.mesh.material as THREE.Material).dispose();
-        this.particles.splice(i, 1);
+        p.active = false;
+        p.mesh.visible = false;
         continue;
       }
       p.vy -= p.gravity * dt;
@@ -524,16 +551,15 @@ export class FxSystem3D {
         const nextScale = Math.max(0.01, p.mesh.scale.x + p.growRate * dt);
         p.mesh.scale.setScalar(nextScale);
       }
-      (p.mesh.material as THREE.MeshBasicMaterial).opacity = Math.max(0, (p.life / p.maxLife) * 0.88);
+      p.mat.opacity = Math.max(0, (p.life / p.maxLife) * p.baseOpacity);
     }
 
-    // Step floating text popups
+    // Step floating text popups (keep cached CanvasTextures alive!)
     for (let i = this.popups.length - 1; i >= 0; i--) {
       const pop = this.popups[i];
       pop.life -= dt;
       if (pop.life <= 0) {
         this.root.remove(pop.sprite);
-        (pop.sprite.material as THREE.SpriteMaterial).map?.dispose();
         pop.sprite.material.dispose();
         this.popups.splice(i, 1);
         continue;
