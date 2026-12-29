@@ -209,6 +209,7 @@ export interface ChefState {
   targetFloorItemId: string | null;
   interactHint: string;
   emote: EmoteBubble | null;
+  warpSeq?: number;
 }
 
 export interface ThrownItem {
@@ -322,6 +323,7 @@ export interface GameSnapshot {
   heartBoostTimer?: number;
   soloMode: boolean;
   activeSoloChef: 0 | 1;
+  lastInputSeq?: [number, number];
   chefs: [ChefState, ChefState];
   tiles: TileState[];
   thrownItems: ThrownItem[];
@@ -330,6 +332,7 @@ export interface GameSnapshot {
 }
 
 export interface PlayerInput {
+  seq?: number;
   moveX: number;
   moveY: number;
   interactPressed: boolean;

@@ -18,6 +18,15 @@ function lerp(a: number, b: number, t: number): number {
   return a + (b - a) * t;
 }
 
+function lerpChef(prev: GameSnapshot['chefs'][0], curr: GameSnapshot['chefs'][0], t: number) {
+  if ((prev.warpSeq ?? 0) !== (curr.warpSeq ?? 0)) return curr;
+  return {
+    ...curr,
+    x: lerp(prev.x, curr.x, t),
+    y: lerp(prev.y, curr.y, t),
+  };
+}
+
 export function interpolateSnapshots(
   prev: GameSnapshot,
   curr: GameSnapshot,
@@ -28,21 +37,11 @@ export function interpolateSnapshots(
 
   return {
     ...curr,
-    chefs: [
-      {
-        ...curr.chefs[0],
-        x: lerp(prev.chefs[0].x, curr.chefs[0].x, t),
-        y: lerp(prev.chefs[0].y, curr.chefs[0].y, t),
-      },
-      {
-        ...curr.chefs[1],
-        x: lerp(prev.chefs[1].x, curr.chefs[1].x, t),
-        y: lerp(prev.chefs[1].y, curr.chefs[1].y, t),
-      },
-    ],
+    chefs: [lerpChef(prev.chefs[0], curr.chefs[0], t), lerpChef(prev.chefs[1], curr.chefs[1], t)],
     thrownItems: curr.thrownItems.map((th) => {
       const old = prevThrown.get(th.id);
       if (!old) return th;
+      if (Math.hypot(th.x - old.x, th.y - old.y) > 2.5) return th;
       return {
         ...th,
         x: lerp(old.x, th.x, t),
@@ -77,10 +76,9 @@ export class GameClient {
   private reconnectTimer: number | null = null;
   private intentionalClose = false;
 
-  private prevSnap: GameSnapshot | null = null;
-  private currSnap: GameSnapshot | null = null;
-  private prevSnapTime = 0;
-  private currSnapTime = 0;
+  private snapBuffer: Array<{ snap: GameSnapshot; recvMs: number }> = [];
+  private renderTimeMs: number | null = null;
+  private lastQueryMs: number | null = null;
 
   seat: 0 | 1 = 0;
   room: RoomState | null = null;
@@ -116,11 +114,16 @@ export class GameClient {
     }
   }
 
+  private clearSnapshotBuffer(): void {
+    this.snapBuffer = [];
+    this.renderTimeMs = null;
+    this.lastQueryMs = null;
+  }
+
   clearSession(): void {
     this.saveSession(null);
     this.room = null;
-    this.prevSnap = null;
-    this.currSnap = null;
+    this.clearSnapshotBuffer();
   }
 
   connect(): void {
@@ -239,18 +242,22 @@ export class GameClient {
       case 'room_state': {
         this.room = msg.room;
         if (msg.room.phase === 'lobby') {
-          this.prevSnap = null;
-          this.currSnap = null;
+          this.clearSnapshotBuffer();
         }
         this.callbacks.onRoomState?.(msg.room);
         break;
       }
       case 'snapshot': {
         const now = performance.now();
-        this.prevSnap = this.currSnap ?? msg.snapshot;
-        this.prevSnapTime = this.currSnap ? this.currSnapTime : now - 50;
-        this.currSnap = msg.snapshot;
-        this.currSnapTime = now;
+        const prev = this.snapBuffer[this.snapBuffer.length - 1];
+        // Reset buffer cleanly on level switch or rematch tick reset
+        if (prev && (prev.snap.levelId !== msg.snapshot.levelId || msg.snapshot.tick < prev.snap.tick)) {
+          this.clearSnapshotBuffer();
+        }
+        this.snapBuffer.push({ snap: msg.snapshot, recvMs: now });
+        if (this.snapBuffer.length > 12) {
+          this.snapBuffer.shift();
+        }
         this.callbacks.onSnapshot?.(msg.snapshot, msg.events);
         break;
       }
@@ -274,11 +281,51 @@ export class GameClient {
     }
   }
 
+  getLatestSnapshot(): GameSnapshot | null {
+    if (this.snapBuffer.length === 0) return null;
+    return this.snapBuffer[this.snapBuffer.length - 1].snap;
+  }
+
   getInterpolatedSnapshot(nowMs: number): GameSnapshot | null {
-    if (!this.currSnap) return null;
-    if (!this.prevSnap) return this.currSnap;
-    const span = Math.max(16, this.currSnapTime - this.prevSnapTime);
-    const alpha = Math.max(0, Math.min(1, (nowMs - this.currSnapTime) / span));
-    return interpolateSnapshots(this.prevSnap, this.currSnap, alpha);
+    const count = this.snapBuffer.length;
+    if (count === 0) return null;
+    const latest = this.snapBuffer[count - 1];
+    if (count === 1) return latest.snap;
+
+    const INTERP_DELAY_MS = 65;
+    const targetRenderTime = latest.recvMs - INTERP_DELAY_MS;
+    if (this.renderTimeMs === null || this.lastQueryMs === null) {
+      this.renderTimeMs = targetRenderTime;
+      this.lastQueryMs = nowMs;
+    } else {
+      const dtMs = Math.max(0, Math.min(50, nowMs - this.lastQueryMs));
+      this.lastQueryMs = nowMs;
+      this.renderTimeMs += dtMs;
+      const err = targetRenderTime - this.renderTimeMs;
+      if (Math.abs(err) > 260) {
+        this.renderTimeMs = targetRenderTime;
+      } else {
+        // Gentle clock-drift alignment so 5G TCP bursts never cause sudden jumps or stalls
+        this.renderTimeMs += err * Math.min(1, dtMs * 0.008);
+      }
+    }
+
+    if (this.renderTimeMs <= this.snapBuffer[0].recvMs) {
+      return this.snapBuffer[0].snap;
+    }
+    if (this.renderTimeMs >= latest.recvMs) {
+      return latest.snap;
+    }
+
+    for (let i = count - 2; i >= 0; i--) {
+      const a = this.snapBuffer[i];
+      const b = this.snapBuffer[i + 1];
+      if (this.renderTimeMs >= a.recvMs && this.renderTimeMs <= b.recvMs) {
+        const span = Math.max(1, b.recvMs - a.recvMs);
+        const alpha = (this.renderTimeMs - a.recvMs) / span;
+        return interpolateSnapshots(a.snap, b.snap, alpha);
+      }
+    }
+    return latest.snap;
   }
 }

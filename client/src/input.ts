@@ -25,11 +25,11 @@ export class InputController {
   private pendingDashThrow = false;
   private pendingSwitchChef = false;
   private pendingEmote: EmoteId | null = null;
-  private onInstantAction?: () => void;
+  private onInstantAction?: (kind: 'interact' | 'dash_throw' | 'switch' | 'emote') => void;
 
   private cleanupFns: Array<() => void> = [];
 
-  setInstantActionHandler(fn: () => void): void {
+  setInstantActionHandler(fn: (kind: 'interact' | 'dash_throw' | 'switch' | 'emote') => void): void {
     this.onInstantAction = fn;
   }
 
@@ -95,25 +95,25 @@ export class InputController {
   triggerInteract(): void {
     this.pendingInteract = true;
     this.haptic(12);
-    this.onInstantAction?.();
+    this.onInstantAction?.('interact');
   }
 
   triggerDashThrow(): void {
     this.pendingDashThrow = true;
     this.haptic(18);
-    this.onInstantAction?.();
+    this.onInstantAction?.('dash_throw');
   }
 
   triggerSwitchChef(): void {
     this.pendingSwitchChef = true;
     this.haptic(10);
-    this.onInstantAction?.();
+    this.onInstantAction?.('switch');
   }
 
   triggerEmote(id: EmoteId): void {
     this.pendingEmote = id;
     this.haptic(10);
-    this.onInstantAction?.();
+    this.onInstantAction?.('emote');
   }
 
   handleKeyDown(code: string): void {
@@ -123,28 +123,28 @@ export class InputController {
 
     if (code === 'Space' || code === 'KeyJ') {
       this.pendingInteract = true;
-      this.onInstantAction?.();
+      this.onInstantAction?.('interact');
     } else if (code === 'ShiftLeft' || code === 'ShiftRight' || code === 'KeyK') {
       this.pendingDashThrow = true;
-      this.onInstantAction?.();
+      this.onInstantAction?.('dash_throw');
     } else if (code === 'Tab') {
       this.pendingSwitchChef = true;
-      this.onInstantAction?.();
+      this.onInstantAction?.('switch');
     } else if (code === 'Digit1') {
       this.pendingEmote = 1;
-      this.onInstantAction?.();
+      this.onInstantAction?.('emote');
     } else if (code === 'Digit2') {
       this.pendingEmote = 2;
-      this.onInstantAction?.();
+      this.onInstantAction?.('emote');
     } else if (code === 'Digit3') {
       this.pendingEmote = 3;
-      this.onInstantAction?.();
+      this.onInstantAction?.('emote');
     } else if (code === 'Digit4') {
       this.pendingEmote = 4;
-      this.onInstantAction?.();
+      this.onInstantAction?.('emote');
     } else if (code === 'Digit5') {
       this.pendingEmote = 5;
-      this.onInstantAction?.();
+      this.onInstantAction?.('emote');
     }
   }
 
@@ -248,6 +248,25 @@ export class InputController {
       }
     }
     return { moveX, moveY };
+  }
+
+  /**
+   * Consume ONLY non-movement instant action flags (used to fire 0ms mid-tick
+   * Interact / Emote / Throw packets without advancing movement seq ticks).
+   */
+  pollInstantActionsOnly(includeDashThrow: boolean): PlayerInput {
+    const input: PlayerInput = {
+      moveX: 0,
+      moveY: 0,
+      interactPressed: this.pendingInteract,
+      dashThrowPressed: includeDashThrow ? this.pendingDashThrow : false,
+      switchChefPressed: false,
+      emoteId: this.pendingEmote,
+    };
+    this.pendingInteract = false;
+    if (includeDashThrow) this.pendingDashThrow = false;
+    this.pendingEmote = null;
+    return input;
   }
 
   pollInput(): PlayerInput {

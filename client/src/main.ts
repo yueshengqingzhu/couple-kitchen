@@ -90,6 +90,7 @@ const client = new GameClient({
     if (room.phase === 'playing') {
       sound.startBgm(bgmStyleForLevel(room.levelId));
       if (prevPhase === 'lobby' || prevPhase === 'finished') {
+        predictor.reset();
         lastFinalTickSec = -1;
         ui.playRoundStartCeremony((k) => sound.play(k));
       }
@@ -233,11 +234,21 @@ const joystickZone = document.getElementById('joystick-zone')!;
 input.attachTouchZone(joystickZone);
 input.attachKeyboard();
 
-// Immediately send action taps (Interact / Dash / Throw / Switch / Emote) without waiting for the 33ms tick!
-input.setInstantActionHandler(() => {
-  if (client.room?.phase === 'playing') {
-    client.send({ type: 'input', input: input.pollInput() });
+// Immediately send non-movement action taps (Interact / Emote / Throw) with 0ms wait
+// without creating duplicate movement seq ticks! Dash & Solo Switch stay tick-synced with seq.
+input.setInstantActionHandler((kind) => {
+  if (client.room?.phase !== 'playing') return;
+  if (kind === 'switch') return;
+  const latest = client.getLatestSnapshot();
+  const activeSeat = latest ? (latest.soloMode ? latest.activeSoloChef : client.seat) : client.seat;
+  const holding = latest?.chefs[activeSeat]?.holding;
+  const isThrow = Boolean(holding && holding.kind === 'ingredient' && (holding.state === 'raw' || holding.state === 'chopped'));
+  if (kind === 'dash_throw' && !isThrow) {
+    // Dash rides cleanly on the next 30Hz seq command (<= 16ms avg) for 100% deterministic prediction!
+    return;
   }
+  const instant = input.pollInstantActionsOnly(kind === 'dash_throw' && isThrow);
+  client.send({ type: 'input', input: instant });
 });
 
 window.addEventListener('resize', () => {
@@ -251,13 +262,6 @@ window.addEventListener('orientationchange', () =>
   }, 150)
 );
 
-window.setInterval(() => {
-  if (client.room?.phase === 'playing') {
-    const polled = input.pollInput();
-    client.send({ type: 'input', input: polled });
-  }
-}, 33);
-
 function frame(nowMs: number): void {
   const dt = lastFrameMs ? Math.min(0.05, (nowMs - lastFrameMs) / 1000) : 1 / 60;
   lastFrameMs = nowMs;
@@ -266,10 +270,18 @@ function frame(nowMs: number): void {
     worldMap.render(nowMs);
   } else if (client.room && client.room.phase !== 'lobby') {
     const rawSnap = client.getInterpolatedSnapshot(nowMs);
-    if (rawSnap) {
+    const latestSnap = client.getLatestSnapshot();
+    if (rawSnap && latestSnap) {
       const snap =
         client.room.phase === 'playing'
-          ? predictor.predict(rawSnap, client.seat, input.getMoveVector(), dt)
+          ? predictor.stepFrame(
+              rawSnap,
+              latestSnap,
+              client.seat,
+              dt,
+              () => input.pollInput(),
+              (cmd) => client.send({ type: 'input', input: cmd })
+            )
           : rawSnap;
       renderer.render(snap, client.seat, input.getJoystickVisual(), nowMs);
     }

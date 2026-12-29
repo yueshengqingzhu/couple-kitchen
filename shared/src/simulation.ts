@@ -1,4 +1,12 @@
 import {
+  CHEF_RADIUS,
+  FIXED_TICK_DT,
+  collidesWithWorld,
+  isWalkableTile,
+  moveChefAxisInWorld,
+  stepChefKinematics,
+} from './movement.js';
+import {
   DISH_RECIPES,
   EMOTE_DEFS,
   INGREDIENT_META,
@@ -39,11 +47,6 @@ export interface SimPlayerInit {
   appearance: ChefAppearance;
 }
 
-const CHEF_RADIUS = 0.34;
-const BASE_SPEED = 3.6;
-const DASH_SPEED = 8.5;
-const DASH_DURATION = 0.2;
-const DASH_COOLDOWN = 0.8;
 const CHOP_TIME = 2.0;
 const WASH_TIME = 2.0;
 const EXTINGUISH_TIME = 1.5;
@@ -134,6 +137,16 @@ export class KitchenSimulation {
   private tileGrid: (TileState | undefined)[][];
   private chefs: [ChefState, ChefState];
   private inputs: [PlayerInput, PlayerInput] = [idleInput(), idleInput()];
+  private seqMode: [boolean, boolean] = [false, false];
+  private lastInputSeq: [number, number] = [0, 0];
+  private seqQueue: [PlayerInput[], PlayerInput[]] = [[], []];
+  private pendingInstant: [
+    { interactPressed: boolean; dashThrowPressed: boolean; switchChefPressed: boolean; emoteId: PlayerInput['emoteId'] },
+    { interactPressed: boolean; dashThrowPressed: boolean; switchChefPressed: boolean; emoteId: PlayerInput['emoteId'] },
+  ] = [
+    { interactPressed: false, dashThrowPressed: false, switchChefPressed: false, emoteId: null },
+    { interactPressed: false, dashThrowPressed: false, switchChefPressed: false, emoteId: null },
+  ];
   private stats: [PlayerStats, PlayerStats] = [emptyStats(), emptyStats()];
   private bumpCooldown: [number, number] = [0, 0];
   private portalCooldown: [number, number] = [0, 0];
@@ -228,6 +241,7 @@ export class KitchenSimulation {
       targetFloorItemId: null,
       interactHint: '交互',
       emote: null,
+      warpSeq: 0,
     };
   }
 
@@ -241,6 +255,43 @@ export class KitchenSimulation {
   }
 
   setPlayerInput(playerIndex: 0 | 1, input: PlayerInput): void {
+    if (typeof input.seq === 'number' && Number.isInteger(input.seq) && input.seq > 0) {
+      this.seqMode[playerIndex] = true;
+      const q = this.seqQueue[playerIndex];
+      // Prevent unbounded backlog under extreme stalls while never losing edge-triggered actions
+      if (q.length >= 20) {
+        const dropped = q.shift()!;
+        const inst = this.pendingInstant[playerIndex];
+        inst.interactPressed = inst.interactPressed || dropped.interactPressed;
+        inst.dashThrowPressed = inst.dashThrowPressed || dropped.dashThrowPressed;
+        inst.switchChefPressed = inst.switchChefPressed || Boolean(dropped.switchChefPressed);
+        inst.emoteId = dropped.emoteId ?? inst.emoteId ?? null;
+        if (dropped.seq && dropped.seq > this.lastInputSeq[playerIndex]) {
+          this.lastInputSeq[playerIndex] = dropped.seq;
+        }
+      }
+      q.push({
+        seq: input.seq,
+        moveX: input.moveX,
+        moveY: input.moveY,
+        interactPressed: input.interactPressed,
+        dashThrowPressed: input.dashThrowPressed,
+        switchChefPressed: Boolean(input.switchChefPressed),
+        emoteId: input.emoteId ?? null,
+      });
+      return;
+    }
+
+    if (this.seqMode[playerIndex]) {
+      // Mid-tick instant action tap (interact / throw / emote / switch): latch without disturbing seq movement ticks!
+      const inst = this.pendingInstant[playerIndex];
+      inst.interactPressed = inst.interactPressed || input.interactPressed;
+      inst.dashThrowPressed = inst.dashThrowPressed || input.dashThrowPressed;
+      inst.switchChefPressed = inst.switchChefPressed || Boolean(input.switchChefPressed);
+      inst.emoteId = input.emoteId ?? inst.emoteId ?? null;
+      return;
+    }
+
     if (this.soloMode && playerIndex === 0 && input.switchChefPressed) {
       this.pendingSoloSwitch = true;
     }
@@ -263,6 +314,7 @@ export class KitchenSimulation {
     c.y = y;
     c.facingX = facingX;
     c.facingY = facingY;
+    c.warpSeq = (c.warpSeq ?? 0) + 1;
     this.refreshChefTargets();
   }
 
@@ -290,7 +342,7 @@ export class KitchenSimulation {
     this.tickCount++;
     this.timeRemaining = Math.max(0, this.timeRemaining - dt);
 
-    // Handle solo chef switch before movement
+    // Handle solo chef switch before movement (legacy non-seq path)
     if (this.soloMode && this.pendingSoloSwitch) {
       this.pendingSoloSwitch = false;
       this.inputs[this.activeSoloChef] = idleInput();
@@ -301,7 +353,7 @@ export class KitchenSimulation {
     if (this.heartBoostTimer > 0) this.heartBoostTimer = Math.max(0, this.heartBoostTimer - dt);
     if (this.heartBoostCooldown > 0) this.heartBoostCooldown = Math.max(0, this.heartBoostCooldown - dt);
 
-    // Handle emotes & decay emote timers (+ trigger Couple Heart Boost when using ❤️ close together!)
+    // Decay emote timers first; trigger legacy non-seq emotes here
     for (const seat of [0, 1] as const) {
       const chef = this.chefs[seat];
       if (chef.emote) {
@@ -310,36 +362,95 @@ export class KitchenSimulation {
       }
       const inp = this.inputs[seat];
       if (inp.emoteId) {
-        chef.emote = { emoteId: inp.emoteId, ttl: EMOTE_DURATION };
-        this.stats[seat].emotesSent++;
-        events.push({
-          type: 'emote',
-          x: chef.x,
-          y: chef.y,
-          seat,
-          text: EMOTE_DEFS[inp.emoteId].text,
-        });
-        if (inp.emoteId === 5 && this.heartBoostCooldown <= 0) {
-          const dist = Math.hypot(this.chefs[0].x - this.chefs[1].x, this.chefs[0].y - this.chefs[1].y);
-          if (dist <= 2.2) {
-            this.heartBoostTimer = 6.0;
-            this.heartBoostCooldown = 18.0;
-            events.push({
-              type: 'heart_boost',
-              x: (this.chefs[0].x + this.chefs[1].x) / 2,
-              y: (this.chefs[0].y + this.chefs[1].y) / 2,
-              seat,
-              text: '💕 甜蜜默契加速!',
-            });
-          }
-        }
+        this.triggerEmote(seat, inp.emoteId, events);
         inp.emoteId = null;
       }
     }
 
-    // Process chef movement, dashes, and throwing
+    // Process chef movement, dashes, and throwing (supports exact seq-queued commands + legacy direct mode)
+    const steppedSeats = new Set<0 | 1>();
+    for (const playerIndex of [0, 1] as const) {
+      if (this.soloMode && playerIndex === 1) continue;
+      if (this.seqMode[playerIndex]) {
+        const q = this.seqQueue[playerIndex];
+        const popCount = q.length >= 6 ? 3 : q.length >= 3 ? 2 : q.length >= 1 ? 1 : 0;
+        if (popCount > 0) {
+          for (let i = 0; i < popCount; i++) {
+            const cmd = q.shift()!;
+            const inst = this.pendingInstant[playerIndex];
+            const switchPressed = Boolean(cmd.switchChefPressed) || inst.switchChefPressed;
+            const interactPressed = cmd.interactPressed || inst.interactPressed;
+            const dashThrowPressed = cmd.dashThrowPressed || inst.dashThrowPressed;
+            const emoteId = cmd.emoteId ?? inst.emoteId ?? null;
+            inst.interactPressed = false;
+            inst.dashThrowPressed = false;
+            inst.switchChefPressed = false;
+            inst.emoteId = null;
+
+            if (this.soloMode && playerIndex === 0 && switchPressed) {
+              this.activeSoloChef = this.activeSoloChef === 0 ? 1 : 0;
+            }
+            const seat: 0 | 1 = this.soloMode && playerIndex === 0 ? this.activeSoloChef : playerIndex;
+            if (emoteId) this.triggerEmote(seat, emoteId, events);
+            if (interactPressed) this.inputs[seat].interactPressed = true;
+
+            if (!cmd.seq || cmd.seq > this.lastInputSeq[playerIndex]) {
+              this.stepChefMovementWithInput(
+                seat,
+                {
+                  moveX: cmd.moveX,
+                  moveY: cmd.moveY,
+                  interactPressed: false,
+                  dashThrowPressed,
+                  switchChefPressed: false,
+                  emoteId: null,
+                },
+                FIXED_TICK_DT,
+                events
+              );
+              if (cmd.seq) this.lastInputSeq[playerIndex] = cmd.seq;
+              steppedSeats.add(seat);
+            }
+          }
+        } else {
+          // Brief 5G jitter gap with empty queue: do NOT fabricate phantom movement ticks!
+          // Still flush any instant action taps and decay knockback smoothly.
+          const inst = this.pendingInstant[playerIndex];
+          if (this.soloMode && playerIndex === 0 && inst.switchChefPressed) {
+            this.activeSoloChef = this.activeSoloChef === 0 ? 1 : 0;
+          }
+          const seat: 0 | 1 = this.soloMode && playerIndex === 0 ? this.activeSoloChef : playerIndex;
+          if (inst.emoteId) this.triggerEmote(seat, inst.emoteId, events);
+          if (inst.interactPressed) this.inputs[seat].interactPressed = true;
+          if (inst.dashThrowPressed && this.isThrowableHolding(this.chefs[seat].holding)) {
+            this.performThrow(seat, events);
+          }
+          inst.interactPressed = false;
+          inst.dashThrowPressed = false;
+          inst.switchChefPressed = false;
+          inst.emoteId = null;
+
+          if (this.bumpCooldown[seat] > 0) this.bumpCooldown[seat] = Math.max(0, this.bumpCooldown[seat] - dt);
+          const kb = this.knockback[seat];
+          if (kb.ttl > 0) {
+            kb.ttl = Math.max(0, kb.ttl - dt);
+            this.moveChefAxis(this.chefs[seat], kb.vx * dt, 0);
+            this.moveChefAxis(this.chefs[seat], 0, kb.vy * dt);
+          }
+          steppedSeats.add(seat);
+        }
+      } else {
+        const seat: 0 | 1 = this.soloMode && playerIndex === 0 ? this.activeSoloChef : playerIndex;
+        this.stepChefMovement(seat, dt, events);
+        steppedSeats.add(seat);
+      }
+    }
+
+    // Ensure inactive solo chef still decays timers/knockback/ice cleanly
     for (const seat of [0, 1] as const) {
-      this.stepChefMovement(seat, dt, events);
+      if (!steppedSeats.has(seat)) {
+        this.stepChefMovementWithInput(seat, idleInput(), dt, events);
+      }
     }
     this.resolveChefCollisions(events);
 
@@ -387,99 +498,100 @@ export class KitchenSimulation {
     return events;
   }
 
-  private stepChefMovement(seat: 0 | 1, dt: number, events: GameEvent[]): void {
+  private triggerEmote(seat: 0 | 1, emoteId: NonNullable<PlayerInput['emoteId']>, events: GameEvent[]): void {
     const chef = this.chefs[seat];
-    const inp = this.inputs[seat];
+    chef.emote = { emoteId, ttl: EMOTE_DURATION };
+    this.stats[seat].emotesSent++;
+    events.push({
+      type: 'emote',
+      x: chef.x,
+      y: chef.y,
+      seat,
+      text: EMOTE_DEFS[emoteId].text,
+    });
+    if (emoteId === 5 && this.heartBoostCooldown <= 0) {
+      const dist = Math.hypot(this.chefs[0].x - this.chefs[1].x, this.chefs[0].y - this.chefs[1].y);
+      if (dist <= 2.2) {
+        this.heartBoostTimer = 6.0;
+        this.heartBoostCooldown = 18.0;
+        events.push({
+          type: 'heart_boost',
+          x: (this.chefs[0].x + this.chefs[1].x) / 2,
+          y: (this.chefs[0].y + this.chefs[1].y) / 2,
+          seat,
+          text: '💕 甜蜜默契加速!',
+        });
+      }
+    }
+  }
 
-    if (chef.dashCooldown > 0) chef.dashCooldown = Math.max(0, chef.dashCooldown - dt);
+  private performThrow(seat: 0 | 1, events: GameEvent[]): void {
+    const chef = this.chefs[seat];
+    if (!this.isThrowableHolding(chef.holding)) return;
+    const thrownIng = chef.holding as IngredientItem;
+    chef.holding = null;
+    chef.busyAction = null;
+    chef.busyTile = null;
+    const flen = Math.hypot(chef.facingX, chef.facingY) || 1;
+    const dx = chef.facingX / flen;
+    const dy = chef.facingY / flen;
+    this.thrownItems.push({
+      id: this.allocId('throw'),
+      item: thrownIng,
+      throwerSeat: seat,
+      startX: chef.x,
+      startY: chef.y,
+      x: chef.x + dx * 0.35,
+      y: chef.y + dy * 0.35,
+      z: 0.25,
+      dirX: dx,
+      dirY: dy,
+      distanceTraveled: 0,
+      maxDistance: THROW_MAX_DIST,
+    });
+    events.push({ type: 'throw', x: chef.x, y: chef.y, seat });
+  }
+
+  private stepChefMovement(seat: 0 | 1, dt: number, events: GameEvent[]): void {
+    this.stepChefMovementWithInput(seat, this.inputs[seat], dt, events);
+  }
+
+  private stepChefMovementWithInput(seat: 0 | 1, inp: PlayerInput, dt: number, events: GameEvent[]): void {
+    const chef = this.chefs[seat];
     if (this.bumpCooldown[seat] > 0) this.bumpCooldown[seat] = Math.max(0, this.bumpCooldown[seat] - dt);
 
-    let mx = inp.moveX;
-    let my = inp.moveY;
-    const len = Math.hypot(mx, my);
-    if (len > 0.08) {
-      mx /= len;
-      my /= len;
-      chef.facingX = mx;
-      chef.facingY = my;
-      // Moving immediately cancels tap-to-chop / wash / extinguish
-      if (chef.busyAction) {
-        chef.busyAction = null;
-        chef.busyTile = null;
-      }
-    } else {
-      mx = 0;
-      my = 0;
-    }
-
-    // Trigger throw if holding a throwable ingredient; else trigger dash
+    let triggerDash = false;
     if (inp.dashThrowPressed) {
       if (this.isThrowableHolding(chef.holding)) {
-        const thrownIng = chef.holding as IngredientItem;
-        chef.holding = null;
-        chef.busyAction = null;
-        chef.busyTile = null;
-        const flen = Math.hypot(chef.facingX, chef.facingY) || 1;
-        const dx = chef.facingX / flen;
-        const dy = chef.facingY / flen;
-        this.thrownItems.push({
-          id: this.allocId('throw'),
-          item: thrownIng,
-          throwerSeat: seat,
-          startX: chef.x,
-          startY: chef.y,
-          x: chef.x + dx * 0.35,
-          y: chef.y + dy * 0.35,
-          z: 0.25,
-          dirX: dx,
-          dirY: dy,
-          distanceTraveled: 0,
-          maxDistance: THROW_MAX_DIST,
-        });
-        events.push({ type: 'throw', x: chef.x, y: chef.y, seat });
-      } else if (chef.dashCooldown <= 0) {
-        chef.dashTimer = DASH_DURATION;
-        chef.dashCooldown = DASH_COOLDOWN;
-        chef.busyAction = null;
-        chef.busyTile = null;
-        events.push({ type: 'dash', x: chef.x, y: chef.y, seat });
-      }
-    }
-
-    const onIce = this.getTile(Math.floor(chef.x), Math.floor(chef.y))?.type === 'ice';
-    let vx = 0;
-    let vy = 0;
-    if (chef.dashTimer > 0) {
-      chef.dashTimer = Math.max(0, chef.dashTimer - dt);
-      vx = chef.facingX * DASH_SPEED;
-      vy = chef.facingY * DASH_SPEED;
-    } else if (!chef.busyAction) {
-      const boostMul = this.heartBoostTimer > 0 ? 1.18 : 1.0;
-      const moveSpd = BASE_SPEED * boostMul * (onIce ? 1.18 : 1.0);
-      const targetVx = mx * moveSpd;
-      const targetVy = my * moveSpd;
-      if (onIce) {
-        const glide = Math.min(1, dt * 2.8);
-        vx = chef.vx + (targetVx - chef.vx) * glide;
-        vy = chef.vy + (targetVy - chef.vy) * glide;
+        // Update facing before throwing if player is also pushing a direction
+        const len = Math.hypot(inp.moveX, inp.moveY);
+        if (len > 0.08) {
+          chef.facingX = inp.moveX / len;
+          chef.facingY = inp.moveY / len;
+        }
+        this.performThrow(seat, events);
       } else {
-        vx = targetVx;
-        vy = targetVy;
+        triggerDash = true;
       }
     }
 
-    const kb = this.knockback[seat];
-    if (kb.ttl > 0) {
-      kb.ttl = Math.max(0, kb.ttl - dt);
-      vx += kb.vx;
-      vy += kb.vy;
+    const res = stepChefKinematics(
+      chef,
+      { moveX: inp.moveX, moveY: inp.moveY, triggerDash },
+      dt,
+      {
+        getTile: (tx, ty) => this.getTile(tx, ty),
+        heartBoostActive: this.heartBoostTimer > 0,
+        knockback: this.knockback[seat],
+      }
+    );
+    if (res.cancelledBusy) {
+      chef.busyTile = null;
     }
-
-    chef.vx = vx;
-    chef.vy = vy;
-
-    this.moveChefAxis(chef, vx * dt, 0);
-    this.moveChefAxis(chef, 0, vy * dt);
+    if (res.dashed) {
+      chef.busyTile = null;
+      events.push({ type: 'dash', x: chef.x, y: chef.y, seat });
+    }
   }
 
   private isThrowableHolding(item: Item | null): boolean {
@@ -488,12 +600,7 @@ export class KitchenSimulation {
   }
 
   private isTileWalkable(tx: number, ty: number): boolean {
-    const tile = this.getTile(tx, ty);
-    if (!tile) return false;
-    if (tile.type === 'floor' || tile.type === 'pressure_plate' || tile.type === 'portal' || tile.type === 'ice')
-      return true;
-    if (tile.type === 'bridge') return Boolean(tile.bridgeOpen);
-    return false;
+    return isWalkableTile(this.getTile(tx, ty));
   }
 
   private findPairedPortal(tile: TileState): TileState | undefined {
@@ -526,6 +633,7 @@ export class KitchenSimulation {
       chef.y = partner.y + 0.5;
       chef.busyAction = null;
       chef.busyTile = null;
+      chef.warpSeq = (chef.warpSeq ?? 0) + 1;
       this.portalCooldown[seat] = 0.85;
       events.push({ type: 'portal_warp', x: partner.x + 0.5, y: partner.y + 0.5, seat, text: '传送!' });
     }
@@ -588,6 +696,7 @@ export class KitchenSimulation {
             chef.vx = 0;
             chef.vy = 0;
             chef.dashTimer = 0;
+            chef.warpSeq = (chef.warpSeq ?? 0) + 1;
             events.push({
               type: 'bridge_drop',
               x: tile.x + 0.5,
@@ -632,56 +741,11 @@ export class KitchenSimulation {
   }
 
   private collidesSolid(x: number, y: number): boolean {
-    const minX = Math.floor(x - CHEF_RADIUS);
-    const maxX = Math.floor(x + CHEF_RADIUS);
-    const minY = Math.floor(y - CHEF_RADIUS);
-    const maxY = Math.floor(y + CHEF_RADIUS);
-    for (let ty = minY; ty <= maxY; ty++) {
-      for (let tx = minX; tx <= maxX; tx++) {
-        if (!this.isTileWalkable(tx, ty)) {
-          const nearestX = Math.max(tx, Math.min(x, tx + 1));
-          const nearestY = Math.max(ty, Math.min(y, ty + 1));
-          const dx = x - nearestX;
-          const dy = y - nearestY;
-          if (dx * dx + dy * dy < CHEF_RADIUS * CHEF_RADIUS - 1e-6) {
-            return true;
-          }
-        }
-      }
-    }
-    return false;
+    return collidesWithWorld(x, y, (tx, ty) => this.getTile(tx, ty));
   }
 
   private moveChefAxis(chef: ChefState, dx: number, dy: number): void {
-    const nextX = chef.x + dx;
-    const nextY = chef.y + dy;
-    if (!this.collidesSolid(nextX, nextY)) {
-      chef.x = nextX;
-      chef.y = nextY;
-      return;
-    }
-
-    // Overcooked-style gentle corner-slide assist so chefs never snag on narrow doorway/counter corners!
-    const nudgeStep = Math.min(0.08, Math.max(Math.abs(dx), Math.abs(dy)) * 0.9);
-    if (nudgeStep <= 1e-4) return;
-
-    if (dx !== 0 && dy === 0) {
-      const clearUp = !this.collidesSolid(nextX, chef.y - 0.28);
-      const clearDown = !this.collidesSolid(nextX, chef.y + 0.28);
-      if (clearUp && !clearDown && !this.collidesSolid(chef.x, chef.y - nudgeStep)) {
-        chef.y -= nudgeStep;
-      } else if (clearDown && !clearUp && !this.collidesSolid(chef.x, chef.y + nudgeStep)) {
-        chef.y += nudgeStep;
-      }
-    } else if (dy !== 0 && dx === 0) {
-      const clearLeft = !this.collidesSolid(chef.x - 0.28, nextY);
-      const clearRight = !this.collidesSolid(chef.x + 0.28, nextY);
-      if (clearLeft && !clearRight && !this.collidesSolid(chef.x - nudgeStep, chef.y)) {
-        chef.x -= nudgeStep;
-      } else if (clearRight && !clearLeft && !this.collidesSolid(chef.x + nudgeStep, chef.y)) {
-        chef.x += nudgeStep;
-      }
-    }
+    moveChefAxisInWorld(chef, dx, dy, (tx, ty) => this.getTile(tx, ty));
   }
 
   private resolveChefCollisions(events: GameEvent[]): void {
@@ -1615,6 +1679,7 @@ export class KitchenSimulation {
       heartBoostTimer: this.heartBoostTimer,
       soloMode: this.soloMode,
       activeSoloChef: this.activeSoloChef,
+      lastInputSeq: [this.lastInputSeq[0], this.lastInputSeq[1]],
       chefs: [
         {
           ...this.chefs[0],

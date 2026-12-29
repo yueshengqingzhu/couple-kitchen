@@ -63,7 +63,11 @@ function parseClientMessage(raw: unknown): ClientMessage | null {
     }
     case 'input': {
       if (!isRecord(raw.input)) return null;
+      const rawSeq = raw.input.seq;
+      const seq =
+        typeof rawSeq === 'number' && Number.isInteger(rawSeq) && rawSeq > 0 ? rawSeq : undefined;
       const inp: PlayerInput = {
+        seq,
         moveX: clampUnit(raw.input.moveX),
         moveY: clampUnit(raw.input.moveY),
         interactPressed: Boolean(raw.input.interactPressed),
