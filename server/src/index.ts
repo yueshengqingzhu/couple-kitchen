@@ -174,8 +174,14 @@ export function createGameServer(opts: GameServerOptions = {}) {
     const headers: Record<string, string> = {
       'Content-Type': MIME_TYPES[ext] ?? 'application/octet-stream',
     };
-    if (relPath.startsWith('/assets/kaykit/')) {
+    if (ext === '.html') {
+      headers['Cache-Control'] = 'no-cache, no-store, must-revalidate';
+      headers['Pragma'] = 'no-cache';
+      headers['Expires'] = '0';
+    } else if (relPath.startsWith('/assets/kaykit/')) {
       headers['Cache-Control'] = 'public, max-age=86400';
+    } else if (relPath.startsWith('/assets/')) {
+      headers['Cache-Control'] = 'public, max-age=31536000, immutable';
     }
     res.writeHead(200, headers);
     fs.createReadStream(safePath).pipe(res);

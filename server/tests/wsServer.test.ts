@@ -1,3 +1,6 @@
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
 import { describe, it, expect, afterEach } from 'vitest';
 import WebSocket from 'ws';
 import { createGameServer } from '../src/index';
@@ -137,5 +140,41 @@ describe('WebSocket game server integration', () => {
     const health = await fetch(`http://127.0.0.1:${started.port}/health`);
     expect(health.status).toBe(200);
     c1.ws.close();
+  });
+
+  it('serves index.html with no-cache headers so mobile browsers/WeChat always pick up new deploys', async () => {
+    const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'couple-kitchen-cache-'));
+    try {
+      fs.writeFileSync(path.join(tmpDir, 'index.html'), '<!doctype html><html><body>ok</body></html>');
+      fs.mkdirSync(path.join(tmpDir, 'assets', 'kaykit'), { recursive: true });
+      fs.writeFileSync(path.join(tmpDir, 'assets', 'index-abc123.js'), 'console.log(1);');
+      fs.writeFileSync(path.join(tmpDir, 'assets', 'kaykit', 'table.gltf'), '{}');
+
+      const server = createGameServer({ port: 0, staticDir: tmpDir, quiet: true });
+      const started = await server.start();
+      closeServer = started.close;
+
+      for (const route of ['/', '/index.html', '/room/ABC123']) {
+        const res = await fetch(`http://127.0.0.1:${started.port}${route}`);
+        expect(res.status).toBe(200);
+        expect(res.headers.get('cache-control')).toBe('no-cache, no-store, must-revalidate');
+        expect(res.headers.get('pragma')).toBe('no-cache');
+        expect(res.headers.get('expires')).toBe('0');
+      }
+
+      const bundleRes = await fetch(`http://127.0.0.1:${started.port}/assets/index-abc123.js`);
+      expect(bundleRes.status).toBe(200);
+      expect(bundleRes.headers.get('cache-control')).toBe('public, max-age=31536000, immutable');
+
+      const gltfRes = await fetch(`http://127.0.0.1:${started.port}/assets/kaykit/table.gltf`);
+      expect(gltfRes.status).toBe(200);
+      expect(gltfRes.headers.get('cache-control')).toBe('public, max-age=86400');
+    } finally {
+      if (closeServer) {
+        await closeServer();
+        closeServer = null;
+      }
+      fs.rmSync(tmpDir, { recursive: true, force: true });
+    }
   });
 });
