@@ -2,6 +2,23 @@ import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 import type { LevelDefinition } from '@couple-kitchen/shared';
 import { clayMat, glossyMat, metalMat, type Theme3DPalette } from './materials.js';
+import { kenneyAssets, type KenneyAssetName } from './kenneyAssets.js';
+
+function tryWorldGlb(
+  name: KenneyAssetName,
+  targetHeight: number,
+  x: number,
+  y: number,
+  z: number,
+  rotY = 0,
+  opts?: { tintHex?: number; tintMix?: number; emissiveHex?: number; emissiveIntensity?: number }
+): THREE.Group | null {
+  const m = kenneyAssets.cloneNormalized(name, targetHeight, opts);
+  if (!m) return null;
+  m.position.set(x, y, z);
+  m.rotation.y = rotY;
+  return m;
+}
 
 const G_BOX = new THREE.BoxGeometry(1, 1, 1);
 const G_CYL = new THREE.CylinderGeometry(1, 1, 1, 14);
@@ -439,73 +456,92 @@ export function buildOuterWorldForLevel(level: LevelDefinition, pal: Theme3DPale
 
   switch (level.theme) {
     case 'burger': {
-      // Romantic outdoor American Bistro Courtyard: striped umbrellas, diners, picket fence, lamps & red Vespa!
+      // Romantic outdoor American Bistro Courtyard: striped umbrellas, real 3D diners, picket fence, lamps, bushes & real delivery van!
       const umbL = makeBistroUmbrella(-2.7, h * 0.5, 0xe63946, 0xfffdf8);
       const umbR = makeBistroUmbrella(w + 2.7, h * 0.5, 0x2ec4b6, 0xfffdf8);
       group.add(umbL, umbR);
 
-      const d1 = makeMiniDiner(0x4cc9f0, 0xffd166, Math.PI / 2);
-      d1.position.set(-3.65, -0.22, h * 0.5);
-      const d2 = makeMiniDiner(0xff7597, 0x95d5b2, -Math.PI / 2);
-      d2.position.set(w + 3.65, -0.22, h * 0.5);
+      const d1 =
+        tryWorldGlb('char_male', 1.15, -3.65, -0.22, h * 0.5, Math.PI / 2) ??
+        (() => {
+          const m = makeMiniDiner(0x4cc9f0, 0xffd166, Math.PI / 2);
+          m.position.set(-3.65, -0.22, h * 0.5);
+          return m;
+        })();
+      const d2 =
+        tryWorldGlb('char_female', 1.15, w + 3.65, -0.22, h * 0.5, -Math.PI / 2) ??
+        (() => {
+          const m = makeMiniDiner(0xff7597, 0x95d5b2, -Math.PI / 2);
+          m.position.set(w + 3.65, -0.22, h * 0.5);
+          return m;
+        })();
       group.add(d1, d2);
       addAnim(d1, 'diner', 0.4);
       addAnim(d2, 'diner', 2.1);
 
-      // Warm vintage park streetlamps
+      // Warm vintage park streetlamps + sculpted trees framing the patio
       group.add(makeStreetLamp(-4.2, 0.5), makeStreetLamp(w + 4.2, 0.5));
-
-      // White garden picket fence flanking left & right outer patio borders
-      const fenceMat = clayMat(0xfffdf8, { roughness: 0.55 });
-      for (const fx of [-4.6, w + 4.6]) {
-        const rail = new THREE.Mesh(G_BOX, fenceMat);
-        rail.scale.set(0.08, 0.1, h + 2.2);
-        rail.position.set(fx, 0.34, h * 0.5);
-        group.add(rail);
-        for (let fz = -0.6; fz <= h + 0.8; fz += 0.55) {
-          const post = new THREE.Mesh(G_BOX, fenceMat);
-          post.scale.set(0.1, 0.72, 0.14);
-          post.position.set(fx, 0.14, fz);
-          post.castShadow = true;
-          group.add(post);
+      for (const [tx, tz] of [
+        [-4.1, -1.3],
+        [w + 4.1, -1.3],
+      ]) {
+        const tree = tryWorldGlb('tree_detailed', 2.9, tx, -0.22, tz, tx);
+        if (tree) {
+          group.add(tree);
+          addAnim(tree, 'sway', tx, 0.7);
         }
       }
 
-      // Blooming rose flower bushes along the top patio edge
+      // White garden picket fence flanking left & right outer patio borders
+      for (const fx of [-4.6, w + 4.6]) {
+        for (let fz = 0.0; fz <= h + 0.4; fz += 1.55) {
+          const fGlb = tryWorldGlb('fence_planks', 0.78, fx, -0.22, fz, Math.PI / 2, {
+            tintHex: 0xfffdf8,
+            tintMix: 0.75,
+          });
+          if (fGlb) {
+            group.add(fGlb);
+          }
+        }
+      }
+
+      // Sculpted bushes & blooming red flowers along outer corners
       for (const [bx, bz] of [
         [-2.8, -1.3],
         [w + 2.8, -1.3],
         [-3.2, h + 1.1],
         [w + 3.2, h + 1.1],
       ]) {
-        const bush = new THREE.Mesh(G_SPHERE, clayMat(0x2d6a4f, { roughness: 0.6 }));
-        bush.scale.set(0.68, 0.42, 0.55);
-        bush.position.set(bx, 0.05, bz);
-        bush.castShadow = true;
-        group.add(bush);
-        for (let r = 0; r < 4; r++) {
-          const rose = new THREE.Mesh(G_SPHERE, clayMat(r % 2 === 0 ? 0xff4d6d : 0xffb3c1));
-          rose.scale.setScalar(0.11);
-          rose.position.set(bx + Math.cos(r * 1.6) * 0.35, 0.28, bz + Math.sin(r * 1.6) * 0.24);
-          group.add(rose);
+        const bush = tryWorldGlb('bush', 0.75, bx, -0.22, bz, bx);
+        const flw = tryWorldGlb('flower_red', 0.45, bx + 0.35, -0.22, bz + 0.2, bz);
+        if (bush) group.add(bush);
+        if (flw) group.add(flw);
+        if (!bush) {
+          const fb = new THREE.Mesh(G_SPHERE, clayMat(0x2d6a4f, { roughness: 0.6 }));
+          fb.scale.set(0.68, 0.42, 0.55);
+          fb.position.set(bx, 0.05, bz);
+          group.add(fb);
         }
       }
 
-      // Cute parked red delivery Vespa scooter outside the left kitchen corner!
-      const vespa = new THREE.Group();
-      vespa.position.set(-2.5, -0.22, 6.7);
-      vespa.rotation.y = 0.5;
-      const vBody = new THREE.Mesh(new RoundedBoxGeometry(0.45, 0.42, 1.15, 2, 0.08), glossyMat(0xe63946, 0.22));
-      vBody.position.y = 0.42;
-      const vBox = new THREE.Mesh(new RoundedBoxGeometry(0.48, 0.4, 0.48, 2, 0.05), clayMat(0xffd166));
-      vBox.position.set(0, 0.82, 0.26);
-      vespa.add(vBody, vBox);
-      group.add(vespa);
+      // Real sculpted Kenney Delivery Van parked neatly in the upper-left courtyard (clear of emote bar!)
+      const van = tryWorldGlb('delivery_van', 1.32, -3.1, -0.22, 1.4, 0.55);
+      if (van) {
+        group.add(van);
+      } else {
+        const vespa = new THREE.Group();
+        vespa.position.set(-2.5, -0.22, 6.7);
+        vespa.rotation.y = 0.5;
+        const vBody = new THREE.Mesh(new RoundedBoxGeometry(0.45, 0.42, 1.15, 2, 0.08), glossyMat(0xe63946, 0.22));
+        vBody.position.y = 0.42;
+        vespa.add(vBody);
+        group.add(vespa);
+      }
       break;
     }
 
     case 'river': {
-      // Jiangnan Water-Town Riverbank: extended river + 2 bobbing wooden sampan boats + willow trees!
+      // Jiangnan Water-Town Riverbank: extended river + 2 real sculpted boats + oak trees + glowing lanterns!
       const waterExt = new THREE.Mesh(
         new THREE.PlaneGeometry(2.6, 26),
         glossyMat(0x2ca6a4, 0.16)
@@ -514,82 +550,75 @@ export function buildOuterWorldForLevel(level: LevelDefinition, pal: Theme3DPale
       waterExt.position.set(6.5, -0.2, h / 2);
       group.add(waterExt);
 
-      const boatNorth = makeSampanBoat(6.5, -2.1);
-      const boatSouth = makeSampanBoat(6.5, h + 1.85);
-      boatSouth.rotation.y = Math.PI;
+      const boatNorth =
+        tryWorldGlb('boat_fishing', 1.05, 6.5, -0.2, -2.1, 0.12) ?? makeSampanBoat(6.5, -2.1);
+      const boatSouth =
+        tryWorldGlb('boat_row', 0.88, 6.5, -0.2, h + 1.85, Math.PI - 0.15) ??
+        (() => {
+          const b = makeSampanBoat(6.5, h + 1.85);
+          b.rotation.y = Math.PI;
+          return b;
+        })();
       group.add(boatNorth, boatSouth);
       addAnim(boatNorth, 'bob', 0.2, 1.2);
       addAnim(boatSouth, 'bob', 2.4, 1.0);
 
-      // Swaying emerald riverside trees & glowing pier lanterns
       for (const [tx, tz] of [
         [-2.8, 1.2],
         [-3.2, 5.8],
         [w + 2.8, 1.2],
         [w + 3.2, 5.8],
       ]) {
-        const tree = new THREE.Group();
-        tree.position.set(tx, -0.22, tz);
-        const tr = new THREE.Mesh(G_CYL, clayMat(0x6b4423, { roughness: 0.78 }));
-        tr.scale.set(0.18, 1.4, 0.18);
-        tr.position.y = 0.7;
-        const crown = new THREE.Mesh(G_SPHERE, clayMat(0x40916c, { roughness: 0.58 }));
-        crown.scale.set(0.95, 0.75, 0.95);
-        crown.position.y = 1.75;
-        crown.castShadow = true;
-        tree.add(tr, crown);
-        group.add(tree);
-        addAnim(tree, 'sway', tx + tz, 0.8);
+        const tree = tryWorldGlb('tree_oak', 2.6, tx, -0.22, tz, tx);
+        if (tree) {
+          group.add(tree);
+          addAnim(tree, 'sway', tx + tz, 0.8);
+        }
       }
-      group.add(makeStreetLamp(4.8, -1.2, 0xffd166), makeStreetLamp(8.2, h + 0.9, 0xffd166));
+      const l1 = tryWorldGlb('lantern', 0.72, 4.8, -0.22, -1.1, 0, { emissiveHex: 0xffb703, emissiveIntensity: 0.7 });
+      const l2 = tryWorldGlb('lantern', 0.72, 8.2, -0.22, h + 0.9, 0, { emissiveHex: 0xffb703, emissiveIntensity: 0.7 });
+      group.add(l1 ?? makeStreetLamp(4.8, -1.2, 0xffd166), l2 ?? makeStreetLamp(8.2, h + 0.9, 0xffd166));
       break;
     }
 
     case 'sushi': {
-      // Japanese Sakura Zen Courtyard: Torii gate, blooming cherry-blossom trees & stone Toro lanterns!
+      // Japanese Sakura Zen Courtyard: Torii gate, real sculpted Oak trees tinted pastel Sakura pink & glowing lanterns!
       const torii = makeToriiGate(-3.5, 1.6, Math.PI / 2);
       group.add(torii);
 
       for (const [tx, tz, sc] of [
-        [-2.9, -0.8, 1.05],
-        [-3.1, 6.2, 0.95],
-        [w + 3.0, -0.5, 1.08],
-        [w + 3.1, 6.3, 0.95],
+        [-2.9, -0.8, 2.75],
+        [-3.1, 6.2, 2.5],
+        [w + 3.0, -0.5, 2.85],
+        [w + 3.1, 6.3, 2.5],
       ] as const) {
-        const sakura = makeSakuraTree(tx, tz, sc);
+        const sakura =
+          tryWorldGlb('tree_oak_fall', sc, tx, -0.22, tz, tx * 1.3, {
+            tintHex: 0xff9eb5,
+            tintMix: 0.72,
+          }) ?? makeSakuraTree(tx, tz, sc / 2.5);
         group.add(sakura);
         addAnim(sakura, 'sway', tx * 0.7, 0.75);
       }
 
-      // Warm stone Toro lanterns flanking the entrance
-      const stoneMat = clayMat(0x9ca3af, { roughness: 0.85 });
       for (const [lx, lz] of [
         [-2.1, 3.8],
         [w + 2.1, 5.2],
       ]) {
-        const toro = new THREE.Group();
-        toro.position.set(lx, -0.22, lz);
-        const ped = new THREE.Mesh(G_CYL, stoneMat);
-        ped.scale.set(0.24, 0.85, 0.24);
-        ped.position.y = 0.42;
-        const glow = new THREE.Mesh(
-          G_BOX,
-          clayMat(0xffd166, { emissive: 0xffb703, emissiveIntensity: 1.5 })
-        );
-        glow.scale.set(0.26, 0.28, 0.26);
-        glow.position.y = 0.98;
-        const roof = new THREE.Mesh(G_CONE, stoneMat);
-        roof.scale.set(0.45, 0.26, 0.45);
-        roof.position.y = 1.24;
-        toro.add(ped, glow, roof);
-        group.add(toro);
+        const lantern = tryWorldGlb('lantern', 0.85, lx, -0.22, lz, 0, {
+          emissiveHex: 0xffbe0b,
+          emissiveIntensity: 0.85,
+        });
+        if (lantern) {
+          group.add(lantern);
+        }
       }
       break;
     }
 
     case 'hotpot':
     case 'tea_house': {
-      // Oriental Bamboo & Crimson Lantern Courtyard
+      // Oriental Bamboo & Crimson Lantern Courtyard with real sculpted bamboo clusters!
       for (const [bx, bz] of [
         [-2.8, 0.6],
         [-3.2, 6.2],
@@ -598,12 +627,11 @@ export function buildOuterWorldForLevel(level: LevelDefinition, pal: Theme3DPale
         [-4.2, 3.5],
         [w + 4.2, 3.5],
       ]) {
-        const bam = makeBambooCluster(bx, bz);
+        const bam = tryWorldGlb('bamboo', 2.85, bx, -0.22, bz, bx) ?? makeBambooCluster(bx, bz);
         group.add(bam);
         addAnim(bam, 'sway', bx + bz, 0.9);
       }
 
-      // Ornate crimson palace lantern arches outside left & right
       for (const [px, pz] of [
         [-2.3, 3.5],
         [w + 2.3, 5.2],
@@ -618,7 +646,7 @@ export function buildOuterWorldForLevel(level: LevelDefinition, pal: Theme3DPale
         arm.position.set(px < 0 ? 0.28 : -0.28, 2.38, 0);
         const lantern = new THREE.Mesh(
           G_SPHERE,
-          clayMat(0xff4d5a, { emissive: 0xff3b30, emissiveIntensity: 1.2 })
+          clayMat(0xff4d5a, { emissive: 0xff3b30, emissiveIntensity: 1.45 })
         );
         lantern.scale.set(0.26, 0.34, 0.26);
         lantern.position.set(px < 0 ? 0.52 : -0.52, 2.02, 0);
@@ -630,32 +658,47 @@ export function buildOuterWorldForLevel(level: LevelDefinition, pal: Theme3DPale
     }
 
     case 'nightmarket': {
-      // Bustling Neon Night Market Food Street!
-      const stallL = makeNightMarketStall(-3.1, 3.6, Math.PI / 2, 0xff4d5a, 0xffd166);
-      const stallR = makeNightMarketStall(w + 3.1, 4.4, -Math.PI / 2, 0x3a86ff, 0xfffdf8);
+      // Bustling Neon Night Market Food Street with real sculpted street tents & foodies!
+      const stallL =
+        tryWorldGlb('tent_open', 2.15, -3.2, -0.22, 3.6, Math.PI / 2, {
+          tintHex: 0xff6b6b,
+          tintMix: 0.4,
+        }) ?? makeNightMarketStall(-3.1, 3.6, Math.PI / 2, 0xff4d5a, 0xffd166);
+      const stallR =
+        tryWorldGlb('tent_open', 2.15, w + 3.2, -0.22, 4.4, -Math.PI / 2, {
+          tintHex: 0x4cc9f0,
+          tintMix: 0.4,
+        }) ?? makeNightMarketStall(w + 3.1, 4.4, -Math.PI / 2, 0x3a86ff, 0xfffdf8);
       group.add(stallL, stallR);
 
-      // Stacked red & blue street beverage crates
-      for (const [cx, cz, col] of [
-        [-2.3, 6.4, 0xe63946],
-        [-2.3, 6.9, 0x3a86ff],
-        [w + 2.3, 6.6, 0xff9f1c],
+      // Glowing neon strips above both night market tents (Bloom catches these!)
+      for (const [nx, nz, col] of [
+        [-3.2, 3.6, 0x00f5d4],
+        [w + 3.2, 4.4, 0xff4d8d],
       ] as const) {
-        const crate = new THREE.Mesh(new RoundedBoxGeometry(0.55, 0.42, 0.55, 2, 0.03), clayMat(col));
-        crate.position.set(cx, 0.0, cz);
-        crate.castShadow = true;
-        group.add(crate);
+        const neon = new THREE.Mesh(
+          G_BOX,
+          clayMat(col, { emissive: col, emissiveIntensity: 2.0, roughness: 0.15 })
+        );
+        neon.scale.set(0.1, 0.22, 1.6);
+        neon.position.set(nx + (nx < 0 ? 0.85 : -0.85), 2.15, nz);
+        group.add(neon);
       }
 
-      const foodie = makeMiniDiner(0xffbe0b, 0x3a86ff, Math.PI / 2);
-      foodie.position.set(-2.1, -0.22, 3.8);
+      const foodie =
+        tryWorldGlb('char_male', 1.15, -2.0, -0.22, 3.8, Math.PI / 2) ??
+        (() => {
+          const f = makeMiniDiner(0xffbe0b, 0x3a86ff, Math.PI / 2);
+          f.position.set(-2.1, -0.22, 3.8);
+          return f;
+        })();
       group.add(foodie);
       addAnim(foodie, 'diner', 1.1);
       break;
     }
 
     case 'highway': {
-      // Speeding background taxi & mint hatchback + metallic guardrails flanking the highway!
+      // Speeding real glossy sculpted Kenney Taxi & Sports Hatchback + guardrails!
       const railMat = metalMat(0xcbd5e1, 0.35, 0.78);
       for (const rx of [-2.2, w + 2.2]) {
         const rail = new THREE.Mesh(G_BOX, railMat);
@@ -664,8 +707,9 @@ export function buildOuterWorldForLevel(level: LevelDefinition, pal: Theme3DPale
         group.add(rail);
       }
 
-      const taxi = makeHighwayCar(-3.6, -6, 0xffbe0b);
-      const mintCar = makeHighwayCar(w + 3.6, 4, 0x2ec4b6);
+      const taxi = tryWorldGlb('taxi', 1.18, -3.6, -0.2, -6, 0) ?? makeHighwayCar(-3.6, -6, 0xffbe0b);
+      const mintCar =
+        tryWorldGlb('hatchback', 1.12, w + 3.6, -0.2, 4, 0) ?? makeHighwayCar(w + 3.6, 4, 0x2ec4b6);
       group.add(taxi, mintCar);
       addAnim(taxi, 'car', 0, 11.5);
       addAnim(mintCar, 'car', 1.5, 14.2);
@@ -673,7 +717,7 @@ export function buildOuterWorldForLevel(level: LevelDefinition, pal: Theme3DPale
     }
 
     case 'portal': {
-      // Floating Cosmic Lab: levitating glowing cyan/orange crystal spires & orbiting energy rings!
+      // Floating Cosmic Lab: real sculpted stone pylons + levitating glowing cyan/orange crystal spires!
       const cPositions: Array<[number, number, number]> = [
         [-2.8, 1.2, 0x00d9ff],
         [-3.1, 6.0, 0xff7b00],
@@ -684,19 +728,24 @@ export function buildOuterWorldForLevel(level: LevelDefinition, pal: Theme3DPale
       ];
       for (let i = 0; i < cPositions.length; i++) {
         const [cx, cz, col] = cPositions[i];
+        const colBase = tryWorldGlb('statue_column', 1.45, cx, -0.22, cz, i, {
+          tintHex: 0x3b2f63,
+          tintMix: 0.65,
+        });
+        if (colBase) group.add(colBase);
         const spire = new THREE.Group();
-        spire.position.set(cx, 0.75, cz);
+        spire.position.set(cx, 1.45, cz);
         const crystal = new THREE.Mesh(
           G_OCTA,
-          clayMat(col, { emissive: col, emissiveIntensity: 1.15, roughness: 0.15 })
+          clayMat(col, { emissive: col, emissiveIntensity: 1.75, roughness: 0.12 })
         );
-        crystal.scale.set(0.42, 0.95, 0.42);
+        crystal.scale.set(0.38, 0.72, 0.38);
         const ring = new THREE.Mesh(
           G_TORUS,
-          clayMat(0xffffff, { emissive: col, emissiveIntensity: 1.4, roughness: 0.1 })
+          clayMat(0xffffff, { emissive: col, emissiveIntensity: 1.8, roughness: 0.1 })
         );
         ring.rotation.x = Math.PI / 2;
-        ring.scale.set(0.72, 0.72, 0.14);
+        ring.scale.set(0.68, 0.68, 0.12);
         spire.add(crystal, ring);
         group.add(spire);
         addAnim(spire, 'spin_float', i * 1.1, 1.0);
@@ -705,21 +754,21 @@ export function buildOuterWorldForLevel(level: LevelDefinition, pal: Theme3DPale
     }
 
     case 'ice': {
-      // Polar Snow Village: snow-capped pine trees, cute snowmen, turquoise icebergs & cheering penguins!
+      // Polar Snow Village: real sculpted snow pines, snowman, reindeer, turquoise icebergs & real sculpted penguins!
       for (const [px, pz, sc] of [
-        [-3.2, 0.6, 1.1],
-        [-3.5, 6.0, 0.95],
-        [w + 3.2, 0.6, 1.1],
-        [w + 3.5, 6.0, 0.95],
+        [-3.2, 0.6, 2.7],
+        [-3.5, 6.0, 2.35],
+        [w + 3.2, 0.6, 2.7],
+        [w + 3.5, 6.0, 2.35],
       ] as const) {
-        group.add(makeSnowPine(px, pz, sc));
+        const pine = tryWorldGlb('tree_snow_a', sc, px, -0.22, pz, px) ?? makeSnowPine(px, pz, sc / 2.4);
+        group.add(pine);
       }
 
-      const smL = makeSnowman(-2.3, 3.6, Math.PI / 3);
-      const smR = makeSnowman(w + 2.4, 4.8, -Math.PI / 3);
+      const smL = tryWorldGlb('snowman', 1.65, -2.3, -0.22, 3.6, Math.PI / 3) ?? makeSnowman(-2.3, 3.6, Math.PI / 3);
+      const smR = tryWorldGlb('reindeer', 1.55, w + 2.45, -0.22, 4.9, -Math.PI / 2.5) ?? makeSnowman(w + 2.4, 4.8, -Math.PI / 3);
       group.add(smL, smR);
 
-      // Turquoise glacier icebergs outside the river corridor
       const iceMat = glossyMat(0x72efdd, 0.18);
       for (const [ix, iz, sx, sy] of [
         [6.5, -2.1, 1.1, 0.95],
@@ -733,9 +782,12 @@ export function buildOuterWorldForLevel(level: LevelDefinition, pal: Theme3DPale
         group.add(berg);
       }
 
-      // Adorable wobbling bystander penguins cheering on the snowbanks!
-      const pg1 = makeBystanderPenguin(-2.2, 5.4, Math.PI / 2);
-      const pg2 = makeBystanderPenguin(w + 2.2, 3.4, -Math.PI / 2);
+      const pg1 =
+        tryWorldGlb('animal_penguin', 0.95, -2.2, -0.22, 5.4, Math.PI / 2) ??
+        makeBystanderPenguin(-2.2, 5.4, Math.PI / 2);
+      const pg2 =
+        tryWorldGlb('animal_penguin', 0.95, w + 2.2, -0.22, 3.4, -Math.PI / 2) ??
+        makeBystanderPenguin(w + 2.2, 3.4, -Math.PI / 2);
       group.add(pg1, pg2);
       addAnim(pg1, 'penguin', 0.3);
       addAnim(pg2, 'penguin', 2.0);
@@ -743,10 +795,10 @@ export function buildOuterWorldForLevel(level: LevelDefinition, pal: Theme3DPale
     }
 
     case 'volcano': {
-      // Obsidian Volcanic Crater: jagged basalt spires, glowing outer magma & flickering dungeon braziers!
+      // Obsidian Volcanic Crater: real sculpted basalt spires, glowing outer magma & flickering braziers!
       const magmaOuter = new THREE.Mesh(
         new THREE.PlaneGeometry(2.5, 26),
-        clayMat(0xff4500, { emissive: 0xff3b00, emissiveIntensity: 1.1, roughness: 0.3 })
+        clayMat(0xff4500, { emissive: 0xff3b00, emissiveIntensity: 1.5, roughness: 0.25 })
       );
       magmaOuter.rotation.x = -Math.PI / 2;
       magmaOuter.position.set(6.5, -0.2, h / 2);
@@ -754,18 +806,25 @@ export function buildOuterWorldForLevel(level: LevelDefinition, pal: Theme3DPale
 
       const basalt = clayMat(0x2a242b, { roughness: 0.9 });
       for (const [sx, sz, r, ht] of [
-        [-3.2, 0.6, 0.85, 2.3],
-        [-3.6, 5.8, 0.95, 2.6],
-        [w + 3.2, 0.6, 0.9, 2.4],
-        [w + 3.6, 5.8, 0.85, 2.2],
-        [2.2, -2.0, 0.75, 1.8],
-        [11.8, -2.0, 0.8, 1.9],
+        [-3.2, 0.6, 0.85, 2.5],
+        [-3.6, 5.8, 0.95, 2.8],
+        [w + 3.2, 0.6, 0.9, 2.6],
+        [w + 3.6, 5.8, 0.85, 2.4],
+        [2.2, -2.0, 0.75, 2.0],
+        [11.8, -2.0, 0.8, 2.1],
       ] as const) {
-        const spire = new THREE.Mesh(G_CONE, basalt);
-        spire.scale.set(r, ht, r);
-        spire.position.set(sx, ht * 0.45 - 0.22, sz);
-        spire.castShadow = true;
-        group.add(spire);
+        const rock = tryWorldGlb('rock_tall', ht, sx, -0.22, sz, sx + sz, {
+          tintHex: 0x261d26,
+          tintMix: 0.78,
+        });
+        if (rock) {
+          group.add(rock);
+        } else {
+          const spire = new THREE.Mesh(G_CONE, basalt);
+          spire.scale.set(r, ht, r);
+          spire.position.set(sx, ht * 0.45 - 0.22, sz);
+          group.add(spire);
+        }
       }
 
       for (const [bx, bz] of [
@@ -782,7 +841,7 @@ export function buildOuterWorldForLevel(level: LevelDefinition, pal: Theme3DPale
     }
 
     case 'finale': {
-      // Grand Royal Celebration Floating Plaza: golden star columns, bobbing hot-air balloons & red carpet!
+      // Grand Royal Celebration Floating Plaza: real sculpted triumphal columns, bobbing balloons & VIP diners!
       const carpet = new THREE.Mesh(
         new THREE.PlaneGeometry(3.2, 4.5),
         clayMat(0xc1121f, { roughness: 0.7 })
@@ -791,17 +850,24 @@ export function buildOuterWorldForLevel(level: LevelDefinition, pal: Theme3DPale
       carpet.position.set(w / 2, -0.22, h + 2.2);
       group.add(carpet);
 
-      const goldMat = metalMat(0xffd166, 0.22, 0.88);
+      const goldMat = metalMat(0xffd166, 0.2, 0.88);
       for (const [cx, cz] of [
         [-2.6, 0.8],
         [-2.6, 6.4],
         [w + 2.6, 0.8],
         [w + 2.6, 6.4],
       ]) {
-        const col = new THREE.Mesh(G_CYL, clayMat(0xfff5e4, { roughness: 0.4 }));
-        col.scale.set(0.28, 2.4, 0.28);
-        col.position.set(cx, 0.98, cz);
-        col.castShadow = true;
+        const col =
+          tryWorldGlb('statue_column', 2.35, cx, -0.22, cz, cx, {
+            tintHex: 0xfff5e4,
+            tintMix: 0.6,
+          }) ??
+          (() => {
+            const c = new THREE.Mesh(G_CYL, clayMat(0xfff5e4, { roughness: 0.4 }));
+            c.scale.set(0.28, 2.4, 0.28);
+            c.position.set(cx, 0.98, cz);
+            return c;
+          })();
         const orb = new THREE.Mesh(G_OCTA, goldMat);
         orb.scale.setScalar(0.32);
         orb.position.set(cx, 2.45, cz);
@@ -820,6 +886,12 @@ export function buildOuterWorldForLevel(level: LevelDefinition, pal: Theme3DPale
         const bln = makePartyBalloon(bCoords[i][0], bCoords[i][1], bCols[i]);
         group.add(bln);
         addAnim(bln, 'balloon', i * 1.4, 1.0);
+      }
+
+      const vip = tryWorldGlb('char_female', 1.15, -2.5, -0.22, 3.6, Math.PI / 2);
+      if (vip) {
+        group.add(vip);
+        addAnim(vip, 'diner', 0.6);
       }
       break;
     }

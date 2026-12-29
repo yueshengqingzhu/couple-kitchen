@@ -1,9 +1,14 @@
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
+import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer.js';
+import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
+import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
+import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
 import { getLevelById, type GameEvent, type GameSnapshot } from '@couple-kitchen/shared';
 import type { JoystickVisual } from './input.js';
 import { THEME_PALETTES } from './scene/materials.js';
 import { kayKitAssets } from './scene/kaykitAssets.js';
+import { kenneyAssets } from './scene/kenneyAssets.js';
 import { ChefRig3D } from './scene/chefModel.js';
 import { KitchenStage3D } from './scene/kitchenStage.js';
 import { FxSystem3D } from './scene/fxSystem.js';
@@ -11,6 +16,8 @@ import { FxSystem3D } from './scene/fxSystem.js';
 export class KitchenRenderer {
   private canvas: HTMLCanvasElement;
   private webgl: THREE.WebGLRenderer;
+  private composer: EffectComposer | null = null;
+  private bloomPass: UnrealBloomPass | null = null;
   private scene = new THREE.Scene();
   private camera: THREE.PerspectiveCamera;
   private hemiLight: THREE.HemisphereLight;
@@ -102,8 +109,32 @@ export class KitchenRenderer {
     this.scene.add(this.stage.root);
     this.scene.add(this.fx.root);
 
-    // Begin preloading CC0 KayKit 3D restaurant models immediately
+    // Begin preloading CC0 KayKit 3D restaurant models + Kenney 3D food/world/character GLBs immediately!
     void kayKitAssets.preload();
+    void kenneyAssets.preload();
+
+    // Selective HDR Bloom post-processing (high 1.65 threshold = ONLY glowing lamps, fire, portals & lava glow; zero snow/floor washout!)
+    try {
+      const rt = new THREE.WebGLRenderTarget(this.width, this.height, {
+        type: THREE.HalfFloatType,
+        samples: 4,
+      });
+      const composer = new EffectComposer(this.webgl, rt);
+      composer.addPass(new RenderPass(this.scene, this.camera));
+      const bloom = new UnrealBloomPass(
+        new THREE.Vector2(this.width, this.height),
+        0.16, // crisp subtle warm glow strength
+        0.32, // tight natural halo radius
+        1.65 // high HDR threshold so sunlit white snow & cream tiles NEVER wash out!
+      );
+      composer.addPass(bloom);
+      composer.addPass(new OutputPass());
+      this.composer = composer;
+      this.bloomPass = bloom;
+    } catch {
+      this.composer = null;
+      this.bloomPass = null;
+    }
 
     this.chefs = [new ChefRig3D('#ff7b7b'), new ChefRig3D('#6ec6ff')];
     this.scene.add(this.chefs[0].root, this.chefs[1].root);
@@ -124,6 +155,13 @@ export class KitchenRenderer {
 
     this.webgl.setPixelRatio(dpr);
     this.webgl.setSize(this.width, this.height, false);
+    if (this.composer) {
+      this.composer.setPixelRatio(dpr);
+      this.composer.setSize(this.width, this.height);
+    }
+    if (this.bloomPass) {
+      this.bloomPass.setSize(this.width, this.height);
+    }
     this.camera.aspect = this.width / this.height;
     this.camera.updateProjectionMatrix();
 
@@ -247,7 +285,11 @@ export class KitchenRenderer {
       this.lookTarget.z + this.camPanZ * 0.6
     );
 
-    this.webgl.render(this.scene, this.camera);
+    if (this.composer) {
+      this.composer.render();
+    } else {
+      this.webgl.render(this.scene, this.camera);
+    }
     this.renderJoystickOverlay(joystick);
   }
 

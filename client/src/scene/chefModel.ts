@@ -8,6 +8,7 @@ import {
 } from '@couple-kitchen/shared';
 import { clayMat, createTextBadgeTexture, glossyMat, metalMat } from './materials.js';
 import { buildItem3D, getItemSignature } from './foodModels.js';
+import { kenneyAssets, type KenneyAssetName } from './kenneyAssets.js';
 
 const G_SPHERE = new THREE.SphereGeometry(1, 20, 16);
 const G_CAPSULE = new THREE.CapsuleGeometry(0.5, 0.8, 8, 14);
@@ -80,6 +81,11 @@ export class ChefRig3D {
   private soloArrowMesh: THREE.Mesh;
 
   private currentAppearanceKey = '';
+  private builtWithKenney = false;
+  private glbAvatarGroup = new THREE.Group();
+  private glbMixer: THREE.AnimationMixer | null = null;
+  private glbActions = new Map<string, THREE.AnimationAction>();
+  private glbCurrentAnim = '';
   private currentName = '';
   private currentHoldSig = '';
   private currentEmoteId: EmoteId | null = null;
@@ -95,6 +101,7 @@ export class ChefRig3D {
   constructor(initialColor = '#ff7b7b') {
     // Chunky Overcooked 2 vinyl-toy scale so chefs stand out vividly!
     this.bodyPivot.scale.setScalar(1.18);
+    this.bodyPivot.add(this.glbAvatarGroup);
     this.root.add(this.bodyPivot);
 
     // Soft grounded contact shadow disc so the figurine never looks floaty
@@ -636,14 +643,132 @@ export class ChefRig3D {
     }
   }
 
+  private mountGlbAvatar(appearance: ChefAppearance): boolean {
+    while (this.glbAvatarGroup.children.length > 0) {
+      this.glbAvatarGroup.remove(this.glbAvatarGroup.children[0]);
+    }
+    this.glbMixer?.stopAllAction();
+    this.glbMixer = null;
+    this.glbActions.clear();
+    this.glbCurrentAnim = '';
+
+    if (!kenneyAssets.ready) return false;
+
+    const hat = appearance.hat;
+    const animalMap: Partial<Record<HatStyle, KenneyAssetName>> = {
+      cat_ears: 'animal_cat',
+      bear_ears: 'animal_panda',
+      shiba: 'animal_dog',
+      penguin: 'animal_penguin',
+    };
+    const animalAsset = animalMap[hat];
+    if (animalAsset) {
+      // Plan B: Mount real sculpted 3D Kenney Animal GLB as the chef's head+character figurine with chef apron & toque!
+      const pet = kenneyAssets.cloneNormalized(animalAsset, 0.78);
+      if (!pet) return false;
+      pet.position.set(0, 0.28, 0);
+      this.glbAvatarGroup.add(pet);
+
+      // Tailored chef apron body skirt & mini chef toque atop the sculpted 3D animal!
+      const apronSkirt = new THREE.Mesh(
+        G_CYL,
+        clayMat(appearance.color, { roughness: 0.48 })
+      );
+      apronSkirt.scale.set(0.28, 0.34, 0.26);
+      apronSkirt.position.set(0, 0.24, 0);
+      apronSkirt.castShadow = true;
+      this.glbAvatarGroup.add(apronSkirt);
+
+      const toqueWrap = new THREE.Group();
+      toqueWrap.position.set(0, 0.96, 0.04);
+      this.addMiniChefToque(toqueWrap, 0, 0, -0.1);
+      this.glbAvatarGroup.add(toqueWrap);
+      return true;
+    }
+
+    // Plan B: Mount real rigged Kenney Mini-Character GLB with AnimationMixer for Classic Chef & Bow!
+    const charAsset: KenneyAssetName = hat === 'bow' ? 'char_female' : 'char_male';
+    const rig = kenneyAssets.cloneNormalized(charAsset, 0.96);
+    if (!rig) return false;
+    this.glbAvatarGroup.add(rig);
+
+    // Add color-coded chef apron front & iconic Overcooked toque / bow on top of the rigged character!
+    const apronBib = new THREE.Mesh(
+      G_BOX,
+      clayMat(appearance.color, { roughness: 0.48 })
+    );
+    apronBib.scale.set(0.32, 0.38, 0.06);
+    apronBib.position.set(0, 0.42, 0.16);
+    apronBib.castShadow = true;
+    this.glbAvatarGroup.add(apronBib);
+
+    if (hat === 'chef_hat') {
+      const toqueWrap = new THREE.Group();
+      toqueWrap.position.set(0, 0.88, 0);
+      this.addMiniChefToque(toqueWrap, 0, 0, -0.06);
+      toqueWrap.scale.setScalar(1.22);
+      this.glbAvatarGroup.add(toqueWrap);
+    } else {
+      const ribbon = glossyMat(0xff4d6d, 0.25);
+      for (const side of [-1, 1]) {
+        const loop = new THREE.Mesh(G_SPHERE, ribbon);
+        loop.scale.set(0.16, 0.1, 0.08);
+        loop.position.set(side * 0.13, 0.96, 0.06);
+        loop.rotation.z = side * 0.24;
+        this.glbAvatarGroup.add(loop);
+      }
+    }
+
+    const clips = kenneyAssets.getAnimations(charAsset);
+    if (clips.length > 0) {
+      const mixer = new THREE.AnimationMixer(rig);
+      this.glbMixer = mixer;
+      for (const clip of clips) {
+        this.glbActions.set(clip.name.toLowerCase(), mixer.clipAction(clip));
+      }
+    }
+    return true;
+  }
+
+  private playGlbAnim(preferred: string[]): void {
+    if (!this.glbMixer || this.glbActions.size === 0) return;
+    let targetName = '';
+    for (const key of preferred) {
+      if (this.glbActions.has(key)) {
+        targetName = key;
+        break;
+      }
+    }
+    if (!targetName) targetName = this.glbActions.keys().next().value ?? '';
+    if (!targetName || targetName === this.glbCurrentAnim) return;
+    const prev = this.glbActions.get(this.glbCurrentAnim);
+    const next = this.glbActions.get(targetName);
+    if (!next) return;
+    next.reset().fadeIn(0.12).play();
+    if (prev) prev.fadeOut(0.12);
+    this.glbCurrentAnim = targetName;
+  }
+
   private syncAppearance(appearance: ChefAppearance, nickname: string): void {
-    const key = `${appearance.color}:${appearance.hat}`;
+    const key = `${appearance.color}:${appearance.hat}:${kenneyAssets.ready ? 'k1' : 'k0'}`;
     if (key !== this.currentAppearanceKey) {
       this.currentAppearanceKey = key;
+      this.builtWithKenney = kenneyAssets.ready;
       this.apronFront.material = clayMat(appearance.color, { roughness: 0.52 });
       this.neckScarf.material = clayMat(appearance.color, { roughness: 0.45 });
       (this.ringMesh.material as THREE.MeshBasicMaterial).color.set(appearance.color);
       this.rebuildHat(appearance.hat);
+
+      const mountedGlb = this.mountGlbAvatar(appearance);
+      this.glbAvatarGroup.visible = mountedGlb;
+      // Keep procedural torso/feet hidden when sculpted GLB avatar is active (keep holdAnchor/dizzy/knife visible via torsoGroup!)
+      for (const child of this.torsoGroup.children) {
+        if (child !== this.holdAnchor && child !== this.dizzyGroup && child !== this.chopSlashMesh) {
+          child.visible = !mountedGlb;
+        }
+      }
+      this.leftFoot.visible = !mountedGlb;
+      this.rightFoot.visible = !mountedGlb;
     }
     if (nickname !== this.currentName) {
       this.currentName = nickname;
@@ -797,6 +922,26 @@ export class ChefRig3D {
     const isMoving = speed > 0.25;
     const isDashing = chef.dashTimer > 0;
     const holdingHeavy = chef.holding?.kind === 'cookware';
+
+    // Drive real skeletal animations on rigged Kenney character GLBs!
+    if (this.glbMixer) {
+      this.glbMixer.update(dt);
+      if (this.celebrateTimer > 0) {
+        this.playGlbAnim(['emote-yes', 'jump', 'idle']);
+      } else if (chef.busyAction === 'chop' || chef.busyAction === 'wash') {
+        this.playGlbAnim(['interact-right', 'interact-left', 'idle']);
+      } else if (isDashing) {
+        this.playGlbAnim(['sprint', 'walk', 'idle']);
+      } else if (isMoving) {
+        this.playGlbAnim(['walk', 'sprint', 'idle']);
+      } else {
+        this.playGlbAnim(['idle', 'static']);
+      }
+    }
+    if (this.glbAvatarGroup.visible) {
+      this.glbAvatarGroup.rotation.z = isMoving ? Math.sin(this.walkPhase) * 0.08 : 0;
+      this.glbAvatarGroup.rotation.x = isDashing ? 0.34 : chef.busyAction === 'chop' ? 0.16 : 0;
+    }
 
     const baseScale = 1.18;
     this.knifeGroup.visible = false;

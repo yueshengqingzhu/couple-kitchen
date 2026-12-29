@@ -35,6 +35,7 @@ import {
 } from './materials.js';
 import { buildIngredient3D, buildItem3D, getItemSignature } from './foodModels.js';
 import { kayKitAssets, type KayKitModelName } from './kaykitAssets.js';
+import { kenneyAssets } from './kenneyAssets.js';
 import { buildOuterWorldForLevel, type OuterWorldRig } from './outerWorld.js';
 
 const G_BODY_ROUND = new RoundedBoxGeometry(0.96, 0.78, 0.96, 3, 0.06);
@@ -199,6 +200,7 @@ export class KitchenStage3D {
 
   levelId = -1;
   private builtWithKayKit = false;
+  private builtWithKenney = false;
 
   constructor() {
     this.root.add(this.dynamicItemsGroup);
@@ -230,7 +232,10 @@ export class KitchenStage3D {
   }
 
   needsKayKitRebuild(): boolean {
-    return kayKitAssets.ready && !this.builtWithKayKit;
+    return (
+      (kayKitAssets.ready && !this.builtWithKayKit) ||
+      (kenneyAssets.ready && !this.builtWithKenney)
+    );
   }
 
   triggerCustomerCelebrate(): void {
@@ -242,6 +247,7 @@ export class KitchenStage3D {
     this.clearStage();
     this.levelId = level.id;
     this.builtWithKayKit = kayKitAssets.ready;
+    this.builtWithKenney = kenneyAssets.ready;
     const pal = THEME_PALETTES[level.theme];
 
     // Warm textured outer diorama hardwood floorboards / riverbank grass / speeding highway asphalt!

@@ -169,10 +169,13 @@ export function createGameServer(opts: GameServerOptions = {}) {
     if (relPath === '/') relPath = '/index.html';
     const candidate = path.resolve(staticDir, `.${relPath}`);
     const inStaticDir = candidate === staticDir || candidate.startsWith(staticDir + path.sep);
-    const safePath =
-      inStaticDir && fs.existsSync(candidate) && fs.statSync(candidate).isFile()
-        ? candidate
-        : path.join(staticDir, 'index.html');
+    const existsFile = inStaticDir && fs.existsSync(candidate) && fs.statSync(candidate).isFile();
+    if (!existsFile && relPath.startsWith('/assets/')) {
+      res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' });
+      res.end('Asset not found');
+      return;
+    }
+    const safePath = existsFile ? candidate : path.join(staticDir, 'index.html');
 
     const ext = path.extname(safePath);
     const headers: Record<string, string> = {
@@ -182,7 +185,7 @@ export function createGameServer(opts: GameServerOptions = {}) {
       headers['Cache-Control'] = 'no-cache, no-store, must-revalidate';
       headers['Pragma'] = 'no-cache';
       headers['Expires'] = '0';
-    } else if (relPath.startsWith('/assets/kaykit/')) {
+    } else if (relPath.startsWith('/assets/kaykit/') || relPath.startsWith('/assets/kenney/')) {
       headers['Cache-Control'] = 'public, max-age=86400';
     } else if (relPath.startsWith('/assets/')) {
       headers['Cache-Control'] = 'public, max-age=31536000, immutable';

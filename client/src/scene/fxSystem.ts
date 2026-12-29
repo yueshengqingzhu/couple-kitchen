@@ -335,6 +335,65 @@ export class FxSystem3D {
         );
       }
 
+      // Dynamic Overcooked Biome Atmospheric Weather (drifting Sakura petals, falling snow, rising embers, celebration sparkles!)
+      if ((snapshot.levelId === 3 || snapshot.levelId === 9) && Math.random() > 0.35) {
+        // Drifting pink Sakura petals!
+        this.spawnSphere(
+          -3.5 + Math.random() * 21,
+          4.2 + Math.random() * 1.6,
+          -1 + Math.random() * 10,
+          0.75 + Math.random() * 0.55,
+          -0.95 - Math.random() * 0.45,
+          0.25 + (Math.random() - 0.5) * 0.5,
+          0.075,
+          Math.random() > 0.4 ? 0xffb3c6 : 0xffccd5,
+          3.4,
+          { opacity: 0.88 }
+        );
+      } else if (snapshot.levelId === 8 && Math.random() > 0.25) {
+        // Gentle polar falling snowflakes!
+        this.spawnSphere(
+          -3.5 + Math.random() * 21,
+          4.5 + Math.random() * 1.5,
+          -1 + Math.random() * 10,
+          (Math.random() - 0.5) * 0.5,
+          -1.1 - Math.random() * 0.5,
+          (Math.random() - 0.5) * 0.4,
+          0.065,
+          0xf8fbff,
+          3.2,
+          { opacity: 0.85 }
+        );
+      } else if (snapshot.levelId === 10 && Math.random() > 0.45) {
+        // Rising glowing volcanic embers!
+        this.spawnSphere(
+          -2.5 + Math.random() * 19,
+          0.3 + Math.random() * 0.6,
+          -0.5 + Math.random() * 9,
+          (Math.random() - 0.5) * 0.6,
+          1.4 + Math.random() * 0.9,
+          (Math.random() - 0.5) * 0.6,
+          0.065,
+          Math.random() > 0.4 ? 0xff5400 : 0xffd166,
+          1.8,
+          { growRate: -0.02, opacity: 0.9 }
+        );
+      } else if (snapshot.levelId === 12 && Math.random() > 0.55) {
+        // Royal Finale floating gold celebration sparkles!
+        this.spawnSphere(
+          -2.5 + Math.random() * 19,
+          3.8 + Math.random() * 1.4,
+          -0.5 + Math.random() * 9,
+          (Math.random() - 0.5) * 0.4,
+          -0.75 - Math.random() * 0.3,
+          (Math.random() - 0.5) * 0.4,
+          0.07,
+          Math.random() > 0.5 ? 0xffd166 : 0xff4d6d,
+          2.6,
+          { opacity: 0.85 }
+        );
+      }
+
       // Tile FX: steam, thick black burn smoke, roaring cartoon fire!
       for (const tile of snapshot.tiles) {
         const cx = tile.x + 0.5;

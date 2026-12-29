@@ -9,11 +9,19 @@ import {
 } from '@couple-kitchen/shared';
 import { clayMat, glossyMat, metalMat } from './materials.js';
 import { kayKitAssets, type KayKitModelName } from './kaykitAssets.js';
+import { kenneyAssets, type KenneyAssetName } from './kenneyAssets.js';
 
 function tryKayKit(name: KayKitModelName, scale = 0.65, yOffset = 0): THREE.Group | null {
   const m = kayKitAssets.clone(name);
   if (!m) return null;
   m.scale.setScalar(scale);
+  m.position.y = yOffset;
+  return m;
+}
+
+function tryKenney(name: KenneyAssetName, targetHeight: number, yOffset = 0): THREE.Group | null {
+  const m = kenneyAssets.cloneNormalized(name, targetHeight);
+  if (!m) return null;
   m.position.y = yOffset;
   return m;
 }
@@ -70,6 +78,39 @@ export function buildIngredient3D(type: IngredientType, state: 'raw' | 'chopped'
     const kk = tryKayKit(kkName, state === 'chopped' ? 0.6 : 0.65, 0.01);
     if (kk) {
       g.add(kk);
+      return g;
+    }
+  }
+
+  // Upgrade remaining ingredients with sculpted Kenney CC0 3D food GLBs!
+  let kenName: KenneyAssetName | null = null;
+  let kenH = 0.24;
+  if (type === 'egg') {
+    kenName = state === 'cooked' ? 'egg_cooked' : 'egg';
+    kenH = state === 'cooked' ? 0.14 : 0.22;
+  } else if (type === 'mushroom') {
+    kenName = 'mushroom';
+    kenH = state === 'chopped' ? 0.16 : 0.24;
+  } else if (type === 'salmon') {
+    kenName = state === 'chopped' ? 'sushi_salmon' : 'fish';
+    kenH = state === 'chopped' ? 0.16 : 0.24;
+  } else if (type === 'rice') {
+    kenName = 'rice_ball';
+    kenH = 0.24;
+  } else if (type === 'tomato') {
+    kenName = state === 'chopped' ? 'tomato_slice' : 'tomato';
+    kenH = state === 'chopped' ? 0.11 : 0.24;
+  } else if (type === 'lettuce') {
+    kenName = 'cabbage';
+    kenH = state === 'chopped' ? 0.16 : 0.26;
+  } else if (type === 'cheese') {
+    kenName = state === 'chopped' ? 'cheese_cut' : 'cheese';
+    kenH = state === 'chopped' ? 0.16 : 0.22;
+  }
+  if (kenName) {
+    const km = tryKenney(kenName, kenH, 0.01);
+    if (km) {
+      g.add(km);
       return g;
     }
   }
@@ -229,6 +270,60 @@ function buildSingleIngredientPiece(type: IngredientType, sliced: boolean): THRE
 function buildPlateDishVisual(contents: DishComponent[]): THREE.Group {
   const g = new THREE.Group();
   const has = (c: DishComponent) => contents.includes(c);
+
+  // Gourmet Real Sculpted 3D Dish GLBs (Kenney CC0 Food Kit) for finished Overcooked-grade dishes!
+  if (has('margherita_pizza') || has('beef_pizza')) {
+    const kp = tryKenney('pizza', 0.13, 0.065);
+    if (kp) {
+      kp.scale.multiplyScalar(1.15);
+      g.add(kp);
+      return g;
+    }
+  }
+  if (has('xiaolongbao') || has('shrimp_dumpling')) {
+    const kd = tryKenney('dim_sum', 0.22, 0.065);
+    if (kd) {
+      g.add(kd);
+      return g;
+    }
+  }
+  if (has('bun') && has('patty_cooked')) {
+    const kb = tryKenney(
+      has('lettuce_chopped') || has('tomato_chopped') ? 'burger_cheese' : 'burger',
+      0.32,
+      0.06
+    );
+    if (kb) {
+      g.add(kb);
+      return g;
+    }
+  }
+  if (has('rice_cooked') && has('nori') && (has('salmon_chopped') || has('cucumber_chopped'))) {
+    const hasSal = has('salmon_chopped');
+    const hasCuc = has('cucumber_chopped');
+    const k1 = tryKenney(hasSal ? 'sushi_salmon' : 'maki_vegetable', 0.16, 0.07);
+    const k2 = tryKenney(hasSal && hasCuc ? 'maki_vegetable' : hasSal ? 'maki_salmon' : 'maki_vegetable', 0.15, 0.07);
+    if (k1 && k2) {
+      k1.position.set(-0.1, 0.07, 0.03);
+      k1.rotation.y = 0.25;
+      k2.position.set(0.11, 0.07, -0.04);
+      k2.rotation.y = -0.35;
+      g.add(k1, k2);
+      return g;
+    }
+  }
+  if (
+    has('tomato_egg_soup') ||
+    has('tomato_beef_hotpot') ||
+    has('mushroom_shrimp_hotpot') ||
+    has('deluxe_hotpot')
+  ) {
+    const ks = tryKenney(has('tomato_egg_soup') ? 'bowl_soup' : 'pot_stew', 0.24, 0.055);
+    if (ks) {
+      g.add(ks);
+      return g;
+    }
+  }
 
   // Wood-Fired Artisanal Golden Pizzas with puffed leopard-char crust, slice lines & glossy toppings!
   if (has('margherita_pizza') || has('beef_pizza')) {
@@ -533,13 +628,18 @@ export function buildCookware3D(cw: CookwareItem): THREE.Group {
     addMesh(g, G_CYL, steel, [0, 0.045, 0], [0, 0, 0], [0.36, 0.045, 0.36]);
     addMesh(g, G_TORUS, rim, [0, 0.072, 0], [Math.PI / 2, 0, 0], [0.35, 0.35, 0.07]);
   } else if (cw.cookwareType === 'steamer') {
-    // Sculpted 2-tier natural woven Bamboo Steamer Basket!
-    const bamboo = clayMat(0xd4a373, { roughness: 0.62 });
-    const band = clayMat(0x9c6644, { roughness: 0.58 });
-    addMesh(g, G_CYL, bamboo, [0, 0.14, 0], [0, 0, 0], [0.34, 0.24, 0.34]);
-    addMesh(g, G_TORUS, band, [0, 0.05, 0], [Math.PI / 2, 0, 0], [0.34, 0.34, 0.06]);
-    addMesh(g, G_TORUS, band, [0, 0.25, 0], [Math.PI / 2, 0, 0], [0.34, 0.34, 0.07]);
-    addMesh(g, G_CYL, clayMat(0xbc8a5f, { roughness: 0.68 }), [0, 0.23, 0], [0, 0, 0], [0.3, 0.02, 0.3]);
+    const kenSteamer = tryKenney('steamer', 0.34, 0.01);
+    if (kenSteamer) {
+      g.add(kenSteamer);
+    } else {
+      // Fallback 2-tier natural woven Bamboo Steamer Basket!
+      const bamboo = clayMat(0xd4a373, { roughness: 0.62 });
+      const band = clayMat(0x9c6644, { roughness: 0.58 });
+      addMesh(g, G_CYL, bamboo, [0, 0.14, 0], [0, 0, 0], [0.34, 0.24, 0.34]);
+      addMesh(g, G_TORUS, band, [0, 0.05, 0], [Math.PI / 2, 0, 0], [0.34, 0.34, 0.06]);
+      addMesh(g, G_TORUS, band, [0, 0.25, 0], [Math.PI / 2, 0, 0], [0.34, 0.34, 0.07]);
+      addMesh(g, G_CYL, clayMat(0xbc8a5f, { roughness: 0.68 }), [0, 0.23, 0], [0, 0, 0], [0.3, 0.02, 0.3]);
+    }
   } else if (cw.cookwareType === 'pan') {
     const iron = metalMat(0x2d3142, 0.36, 0.65);
     const rim = metalMat(0x6c757d, 0.25, 0.82);
