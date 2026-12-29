@@ -108,10 +108,11 @@ input {
 /* Toast */
 .toast {
   position: fixed;
-  bottom: 18px;
+  bottom: 74px;
   left: 50%;
   transform: translateX(-50%);
   z-index: 900;
+  pointer-events: none;
   background: rgba(56, 34, 24, 0.94);
   color: #fff8e7;
   padding: 9px 20px;
@@ -434,9 +435,10 @@ button {
 /* Lobby Screen */
 .lobby-header {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 10px;
-  margin-bottom: 10px;
+  gap: 8px;
+  margin-bottom: 8px;
 }
 
 .room-pill {
@@ -756,10 +758,30 @@ button {
 }
 
 .lobby-footer {
+  position: sticky;
+  bottom: 0;
+  z-index: 25;
   display: flex;
-  gap: 10px;
+  flex-wrap: wrap;
+  gap: 8px;
   justify-content: center;
-  padding-top: 8px;
+  padding: 8px 4px max(8px, env(safe-area-inset-bottom));
+  background: linear-gradient(180deg, rgba(255, 245, 225, 0), rgba(255, 245, 225, 0.96) 24%);
+}
+
+.btn-muted {
+  opacity: 0.62;
+  filter: saturate(0.65);
+}
+
+button,
+.btn-arcade,
+.btn-ghost-sm,
+.diff-chip,
+.level-card,
+.hat-chip,
+.color-swatch {
+  touch-action: manipulation;
 }
 
 /* ================= IN-GAME OVERCOOKED HUD ================= */

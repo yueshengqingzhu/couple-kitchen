@@ -85,6 +85,7 @@ export class GameClient {
   seat: 0 | 1 = 0;
   room: RoomState | null = null;
   private savedSession: SavedSession | null = null;
+  private pendingMessages: ClientMessage[] = [];
 
   constructor(callbacks: ClientCallbacks) {
     this.callbacks = callbacks;
@@ -146,6 +147,13 @@ export class GameClient {
           reconnectToken: this.savedSession.token,
         });
       }
+      // Flush any user taps made while reconnecting on mobile!
+      if (this.pendingMessages.length > 0) {
+        const queued = this.pendingMessages.splice(0, this.pendingMessages.length);
+        for (const m of queued) {
+          this.send(m);
+        }
+      }
     });
 
     ws.addEventListener('message', (ev) => {
@@ -202,8 +210,12 @@ export class GameClient {
     }
     if (this.ws && this.ws.readyState === WebSocket.OPEN) {
       this.ws.send(JSON.stringify(msg));
-    } else if (msg.type === 'create_room' || msg.type === 'join_room') {
-      this.callbacks.onError?.('正在连接服务器，请稍候再试…');
+    } else if (msg.type !== 'input') {
+      // Queue non-input button taps and immediately wake WebSocket on mobile!
+      this.pendingMessages = this.pendingMessages.filter((m) => m.type !== msg.type);
+      this.pendingMessages.push(msg);
+      this.connect();
+      this.callbacks.onError?.('正在连接服务器，马上为你响应…');
     }
   }
 

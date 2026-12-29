@@ -389,7 +389,33 @@ export class UIController {
     });
 
     el<HTMLButtonElement>('btn-ready').addEventListener('click', () => this.handlers.onToggleReady());
-    el<HTMLButtonElement>('btn-start-match').addEventListener('click', () => this.handlers.onStartMatch(false));
+    el<HTMLButtonElement>('btn-start-match').addEventListener('click', () => {
+      const room = this.lastRoom;
+      if (!room) return;
+      const isHost = this.localSeat === room.hostSeat;
+      if (!isHost) {
+        this.showToast('由房主点击开始营业哦～');
+        return;
+      }
+      if (room.players.length < 2) {
+        this.showToast('对象还没进房哦！点旁边黄色「单人练习」可马上试玩～', 3200);
+        return;
+      }
+      const partner = room.players.find((p) => p.seat !== this.localSeat);
+      if (!partner || !partner.connected) {
+        this.showToast('对方当前不在线，请稍等对方重连～');
+        return;
+      }
+      if (!partner.ready) {
+        this.showToast('请等对象先点一下「✅ 准备」就能开火啦！');
+        return;
+      }
+      const me = room.players.find((p) => p.seat === this.localSeat);
+      if (me && !me.ready) {
+        this.handlers.onToggleReady();
+      }
+      this.handlers.onStartMatch(false);
+    });
     el<HTMLButtonElement>('btn-start-solo').addEventListener('click', () => this.handlers.onStartMatch(true));
   }
 
@@ -585,9 +611,10 @@ export class UIController {
       });
       levelList.appendChild(card);
       if (room.levelId === lvl.id) {
-        requestAnimationFrame(() =>
-          card.scrollIntoView({ behavior: 'smooth', inline: 'center', block: 'nearest' })
-        );
+        requestAnimationFrame(() => {
+          const left = card.offsetLeft - (levelList.clientWidth - card.clientWidth) / 2;
+          levelList.scrollTo({ left: Math.max(0, left), behavior: 'smooth' });
+        });
       }
     }
 
@@ -596,12 +623,22 @@ export class UIController {
     btnReady.textContent = me?.ready ? '↩ 取消准备' : '✅ 准备';
 
     const btnStart = el<HTMLButtonElement>('btn-start-match');
-    const bothReady = room.players.length === 2 && room.players.every((p) => p.ready && p.connected);
-    btnStart.disabled = !isHost || !bothReady;
-    btnStart.textContent = isHost ? '🔥 开始双人营业' : '等待房主开局';
+    const partnerReady =
+      room.players.length === 2 &&
+      room.players.every((p) => p.connected && (p.seat === room.hostSeat || p.ready));
+    btnStart.disabled = false;
+    btnStart.classList.toggle('btn-muted', !isHost || !partnerReady);
+    btnStart.textContent = !isHost
+      ? '等待房主开局'
+      : room.players.length < 2
+        ? '🔥 双人营业 (等对象)'
+        : partnerReady
+          ? '🔥 开始双人营业'
+          : '🔥 双人营业 (等准备)';
 
     const btnSolo = el<HTMLButtonElement>('btn-start-solo');
     btnSolo.classList.toggle('hidden', !isHost || room.players.length >= 2);
+    btnSolo.textContent = '🧑‍🍳 单人马上开玩';
   }
 
   renderHud(snapshot: GameSnapshot, localSeat: 0 | 1): void {
