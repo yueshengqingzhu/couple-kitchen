@@ -171,6 +171,10 @@ export class KitchenStage3D {
   private bridgeVisuals = new Map<string, BridgeVisual>();
   private plateButtonVisuals = new Map<string, PlateButtonVisual>();
   private customerGroup: THREE.Group | null = null;
+  private customerLeftHand: THREE.Object3D | null = null;
+  private customerRightHand: THREE.Object3D | null = null;
+  private customerBubble: THREE.Sprite | null = null;
+  private customerBubbleKey = '';
   private customerHappyTimer = 0;
   private conveyorTextures: THREE.CanvasTexture[] = [];
   private waterTexture: THREE.CanvasTexture | null = null;
@@ -457,6 +461,10 @@ export class KitchenStage3D {
     this.bridgeVisuals.clear();
     this.plateButtonVisuals.clear();
     this.customerGroup = null;
+    this.customerLeftHand = null;
+    this.customerRightHand = null;
+    this.customerBubble = null;
+    this.customerBubbleKey = '';
     this.conveyorTextures = [];
     this.waterTexture = null;
     this.highwayTexture = null;
@@ -1164,11 +1172,14 @@ export class KitchenStage3D {
 
     const barGroup = new THREE.Group();
     barGroup.position.set(cx, 1.66, cz);
-    const barBg = new THREE.Mesh(G_BOX, new THREE.MeshBasicMaterial({ color: 0x1b1d29 }));
+    const barOuter = new THREE.Mesh(G_BOX, new THREE.MeshBasicMaterial({ color: 0xfffdf8 }));
+    barOuter.scale.set(0.88, 0.2, 0.04);
+    barOuter.position.z = -0.015;
+    const barBg = new THREE.Mesh(G_BOX, new THREE.MeshBasicMaterial({ color: 0x261d19 }));
     barBg.scale.set(0.8, 0.13, 0.06);
     const barFill = new THREE.Mesh(G_BOX, new THREE.MeshBasicMaterial({ color: 0x52b788 }));
     barFill.scale.set(0.74, 0.085, 0.08);
-    barGroup.add(barBg, barFill);
+    barGroup.add(barOuter, barBg, barFill);
     barGroup.visible = false;
     this.dynamicItemsGroup.add(barGroup);
 
@@ -1344,7 +1355,7 @@ export class KitchenStage3D {
     this.buildPottedPlant(w + 1.45, 1.4);
     this.buildPottedPlant(w + 1.45, h - 1.2);
 
-    // Real KayKit Fridge & Wall Decor flanking the kitchen back corners!
+    // Real KayKit Fridge, Chalkboard Menu & Condiment Bottles flanking the kitchen!
     const kkFridge = kayKitAssets.clone('fridge_A_decorated');
     if (kkFridge) {
       kkFridge.scale.setScalar(0.55);
@@ -1352,10 +1363,26 @@ export class KitchenStage3D {
       kkFridge.rotation.y = 0.25;
       this.root.add(kkFridge);
     }
+    const kkMenu = kayKitAssets.clone('menu');
+    if (kkMenu) {
+      kkMenu.scale.setScalar(0.55);
+      kkMenu.position.set(w + 1.35, -0.22, 0.35);
+      kkMenu.rotation.y = -0.35;
+      this.root.add(kkMenu);
+    }
+    const kkKetchup = kayKitAssets.clone('ketchup');
+    const kkMustard = kayKitAssets.clone('mustard');
+    if (kkKetchup && kkMustard) {
+      kkKetchup.scale.setScalar(0.6);
+      kkKetchup.position.set(w - 0.25, 0.92, 0.25);
+      kkMustard.scale.setScalar(0.6);
+      kkMustard.position.set(w - 0.55, 0.92, 0.22);
+      this.root.add(kkKetchup, kkMustard);
+    }
 
-    // Animated Cute 3D Diner Customer seated right beside the Serving Window!
+    // Animated Cute 3D Diner Customer seated right beside the Serving Window with waving hands & craving bubble!
     const cust = new THREE.Group();
-    cust.position.set(w + 1.55, 0.0, 2.2);
+    cust.position.set(w + 1.55, 0.0, 2.35);
     const body = new THREE.Mesh(G_CYL, clayMat(0xff9f68, { roughness: 0.55 }));
     body.scale.set(0.28, 0.45, 0.28);
     body.position.y = 0.36;
@@ -1368,15 +1395,32 @@ export class KitchenStage3D {
     beret.scale.set(0.34, 0.14, 0.34);
     beret.position.set(0.03, 1.12, 0);
     beret.rotation.z = -0.18;
+    const handMat = clayMat(0xffe1c6, { roughness: 0.48 });
+    const lHand = new THREE.Mesh(G_SPHERE, handMat);
+    lHand.scale.setScalar(0.11);
+    lHand.position.set(-0.26, 0.48, -0.22);
+    const rHand = new THREE.Mesh(G_SPHERE, handMat);
+    rHand.scale.setScalar(0.11);
+    rHand.position.set(-0.26, 0.48, 0.22);
     for (const side of [-1, 1]) {
       const eye = new THREE.Mesh(G_SPHERE, glossyMat(0x231917, 0.1));
       eye.scale.setScalar(0.045);
       eye.position.set(-0.27, 0.88, side * 0.1);
-      cust.add(eye);
+      const cheek = new THREE.Mesh(G_SPHERE, clayMat(0xff7597));
+      cheek.scale.set(0.03, 0.035, 0.055);
+      cheek.position.set(-0.26, 0.78, side * 0.17);
+      cust.add(eye, cheek);
     }
-    cust.add(body, head, beret);
+    const bubble = new THREE.Sprite(new THREE.SpriteMaterial({ transparent: true, depthTest: false }));
+    bubble.position.set(0, 1.72, 0);
+    bubble.scale.set(1.05, 0.65, 1);
+    bubble.renderOrder = 28;
+    cust.add(body, head, beret, lHand, rHand, bubble);
     this.root.add(cust);
     this.customerGroup = cust;
+    this.customerLeftHand = lHand;
+    this.customerRightHand = rHand;
+    this.customerBubble = bubble;
 
     if (level.theme === 'burger' || level.theme === 'hotpot' || level.theme === 'sushi') {
       this.buildDiningTable(-2.7, h / 2, level.theme === 'burger');
@@ -1473,19 +1517,78 @@ export class KitchenStage3D {
       pr.inner.scale.set(0.32 * pulse, 0.025, 0.32 * pulse);
     }
 
-    // Animate 3D seated customer (claps/jumps happily on delivery, taps impatiently when order < 25%!)
+    // Animate 3D seated customer (claps/waves happily on delivery, shows #1 craving thought bubble!)
     if (this.customerGroup) {
       const anyUrgent = snapshot.orders.some((o) => o.timeRemaining / o.maxTime <= 0.25);
       if (this.customerHappyTimer > 0) {
         this.customerHappyTimer = Math.max(0, this.customerHappyTimer - dt);
-        this.customerGroup.position.y = Math.abs(Math.sin(nowSec * 14)) * 0.32;
+        this.customerGroup.position.y = Math.abs(Math.sin(nowSec * 14)) * 0.34;
         this.customerGroup.rotation.z = Math.sin(nowSec * 14) * 0.14;
+        if (this.customerLeftHand && this.customerRightHand) {
+          this.customerLeftHand.position.y = 0.72 + Math.sin(nowSec * 18) * 0.14;
+          this.customerRightHand.position.y = 0.72 - Math.sin(nowSec * 18) * 0.14;
+        }
       } else if (anyUrgent) {
         this.customerGroup.position.y = 0;
         this.customerGroup.rotation.z = Math.sin(nowSec * 22) * 0.12;
+        if (this.customerLeftHand && this.customerRightHand) {
+          this.customerLeftHand.position.y = 0.56 + Math.sin(nowSec * 22) * 0.08;
+          this.customerRightHand.position.y = 0.56 - Math.sin(nowSec * 22) * 0.08;
+        }
       } else {
         this.customerGroup.position.y = Math.sin(nowSec * 2.6) * 0.03;
         this.customerGroup.rotation.z = 0;
+        if (this.customerLeftHand && this.customerRightHand) {
+          this.customerLeftHand.position.y = 0.48 + Math.sin(nowSec * 3.5) * 0.04;
+          this.customerRightHand.position.y = 0.48 - Math.sin(nowSec * 3.5) * 0.04;
+        }
+      }
+
+      if (this.customerBubble) {
+        const wantKey =
+          this.customerHappyTimer > 0
+            ? '😍❤️'
+            : snapshot.orders[0]
+              ? TOKEN_ICONS[snapshot.orders[0].dishId] ??
+                (snapshot.orders[0].dishId.includes('burger')
+                  ? '🍔'
+                  : snapshot.orders[0].dishId.includes('sushi') || snapshot.orders[0].dishId.includes('roll')
+                    ? '🍣'
+                    : snapshot.orders[0].dishId.includes('rice')
+                      ? '🍛'
+                      : '🍽️')
+              : '';
+        if (wantKey !== this.customerBubbleKey) {
+          this.customerBubbleKey = wantKey;
+          const mat = this.customerBubble.material as THREE.SpriteMaterial;
+          if (wantKey) {
+            const c = document.createElement('canvas');
+            c.width = 144;
+            c.height = 92;
+            const ctx = c.getContext('2d')!;
+            ctx.beginPath();
+            ctx.roundRect(12, 8, 120, 66, 24);
+            ctx.fillStyle = this.customerHappyTimer > 0 ? '#fff0f3' : '#fffdf8';
+            ctx.fill();
+            ctx.lineWidth = 4.5;
+            ctx.strokeStyle = this.customerHappyTimer > 0 ? '#ff4d8d' : '#e09f3e';
+            ctx.stroke();
+            ctx.font = '38px "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", sans-serif';
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'middle';
+            ctx.fillText(wantKey, 72, 43);
+            mat.map?.dispose();
+            const tex = new THREE.CanvasTexture(c);
+            tex.colorSpace = THREE.SRGBColorSpace;
+            mat.map = tex;
+            mat.needsUpdate = true;
+          } else {
+            mat.map = null;
+            mat.needsUpdate = true;
+          }
+        }
+        this.customerBubble.visible = Boolean(wantKey);
+        this.customerBubble.position.y = 1.7 + Math.sin(nowSec * 3.8) * 0.06;
       }
     }
 

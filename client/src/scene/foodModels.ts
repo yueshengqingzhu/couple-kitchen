@@ -152,57 +152,74 @@ function buildSingleIngredientPiece(type: IngredientType, sliced: boolean): THRE
       break;
     }
     case 'egg': {
-      addMesh(g, G_SPHERE, glossyMat(0xfff6e5, 0.22), [-0.05, 0.15, -0.02], [0, 0, 0.12], [0.14, 0.19, 0.14]);
-      addMesh(g, G_SPHERE, glossyMat(0xf5d7b4, 0.24), [0.1, 0.14, 0.07], [0, 0, -0.15], [0.13, 0.18, 0.13]);
+      // Mini straw/cardboard nest with two glossy farm-fresh eggs!
+      addMesh(g, G_CYL, clayMat(0xd4a373, { roughness: 0.78 }), [0, 0.04, 0], [0, 0, 0], [0.24, 0.055, 0.2]);
+      addMesh(g, G_SPHERE, glossyMat(0xfff8eb, 0.16), [-0.07, 0.15, -0.02], [0, 0, 0.16], [0.125, 0.175, 0.125]);
+      addMesh(g, G_SPHERE, glossyMat(0xf4cfa8, 0.18), [0.08, 0.145, 0.05], [0, 0, -0.18], [0.12, 0.17, 0.12]);
       break;
     }
     case 'rice': {
-      addMesh(g, G_CAPSULE, clayMat(0xfaf0dc, { roughness: 0.78 }), [0, 0.14, 0], [0, 0.2, Math.PI / 2], [0.19, 0.18, 0.16]);
-      addMesh(g, G_BOX, clayMat(0xd62828, { roughness: 0.55 }), [0, 0.23, 0], [0, 0.2, 0], [0.18, 0.03, 0.12]);
+      // Tied burlap rice sack with red silk cord & white rice peeking out the top!
+      addMesh(g, G_CYL, clayMat(0xe8d5b7, { roughness: 0.8 }), [0, 0.12, 0], [0, 0, 0], [0.2, 0.22, 0.18]);
+      addMesh(g, G_TORUS, clayMat(0xd62828, { roughness: 0.45 }), [0, 0.21, 0], [Math.PI / 2, 0, 0], [0.17, 0.15, 0.07]);
+      addMesh(g, G_SPHERE, glossyMat(0xfffdf8, 0.32), [0, 0.24, 0], [0, 0, 0], [0.15, 0.08, 0.14]);
       break;
     }
     case 'salmon': {
-      addMesh(g, G_BOX, glossyMat(0xff784f, 0.22), [0, 0.09, 0], [0, 0.22, 0], [0.38, 0.14, 0.23]);
-      const stripe = glossyMat(0xffe5db, 0.24);
-      for (const sx of [-0.11, -0.01, 0.09]) {
-        addMesh(g, G_BOX, stripe, [sx, 0.162, 0], [0, 0.45, 0], [0.028, 0.016, 0.22]);
+      addMesh(g, G_BOX, glossyMat(0xff7247, 0.18), [0, 0.085, 0], [0, 0.22, 0], [0.4, 0.135, 0.24]);
+      addMesh(g, G_BOX, clayMat(0xcbd5e1, { roughness: 0.4 }), [0, 0.015, 0], [0, 0.22, 0], [0.4, 0.022, 0.24]);
+      const stripe = glossyMat(0xffe8de, 0.2);
+      for (const sx of [-0.14, -0.05, 0.04, 0.13]) {
+        addMesh(g, G_BOX, stripe, [sx, 0.156, 0], [0, 0.48, 0], [0.026, 0.014, 0.23]);
       }
       break;
     }
     case 'cucumber': {
-      addMesh(g, G_CAPSULE, glossyMat(0x2d6a4f, 0.26), [0, 0.1, 0], [0, 0.2, Math.PI / 2], [0.13, 0.26, 0.13]);
-      addMesh(g, G_CYL, glossyMat(0xc7f9cc, 0.25), [0.22, 0.1, -0.04], [0, 0.2, Math.PI / 2], [0.07, 0.02, 0.07]);
+      addMesh(g, G_CAPSULE, glossyMat(0x2b7a4b, 0.22), [0, 0.095, 0], [0, 0.2, Math.PI / 2], [0.125, 0.27, 0.125]);
+      addMesh(g, G_CYL, glossyMat(0xd8f3dc, 0.2), [0.22, 0.095, -0.04], [0, 0.2, Math.PI / 2], [0.085, 0.02, 0.085]);
+      addMesh(g, G_CYL, glossyMat(0x74c69d, 0.2), [0.228, 0.095, -0.04], [0, 0.2, Math.PI / 2], [0.04, 0.022, 0.04]);
       break;
     }
     case 'nori': {
-      addMesh(g, G_BOX, clayMat(0x163829, { roughness: 0.72 }), [0, 0.03, 0], [0, 0.12, 0], [0.4, 0.038, 0.34]);
-      addMesh(g, G_BOX, clayMat(0x1e4a37, { roughness: 0.72 }), [0.02, 0.062, -0.02], [0, -0.08, 0], [0.38, 0.03, 0.32]);
+      addMesh(g, G_BOX, clayMat(0x133325, { roughness: 0.72 }), [0, 0.028, 0], [0, 0.12, 0], [0.42, 0.032, 0.35]);
+      addMesh(g, G_BOX, clayMat(0x1b4633, { roughness: 0.68 }), [0.02, 0.058, -0.02], [0, -0.08, 0], [0.4, 0.028, 0.33]);
       break;
     }
     case 'beef': {
       for (const [ox, oz] of [[-0.1, 0.02], [0.02, -0.03], [0.13, 0.03]]) {
-        addMesh(g, G_CYL, glossyMat(0xb51736, 0.32), [ox, 0.09, oz], [Math.PI / 2, 0, 0.22], [0.085, 0.26, 0.085]);
+        addMesh(g, G_CYL, glossyMat(0xb51736, 0.28), [ox, 0.09, oz], [Math.PI / 2, 0, 0.22], [0.085, 0.26, 0.085]);
         addMesh(g, G_CYL, clayMat(0xffd6e0), [ox, 0.09, oz + 0.135], [Math.PI / 2, 0, 0.22], [0.046, 0.012, 0.046]);
       }
       break;
     }
     case 'mushroom': {
-      addMesh(g, G_CYL, clayMat(0xf5ebe0, { roughness: 0.65 }), [0, 0.08, 0], [0, 0, 0], [0.095, 0.16, 0.095]);
-      addMesh(g, G_SPHERE, glossyMat(0x8d5b4c, 0.35), [0, 0.19, 0], [0, 0, 0], [0.22, 0.14, 0.22]);
+      // Sculpted Shiitake mushroom with iconic Overcooked white cross-cut star on cap!
+      addMesh(g, G_CYL, clayMat(0xf5ebe0, { roughness: 0.62 }), [0, 0.08, 0], [0, 0, 0], [0.095, 0.16, 0.095]);
+      addMesh(g, G_SPHERE, glossyMat(0x7f4f3c, 0.3), [0, 0.19, 0], [0, 0, 0], [0.23, 0.14, 0.23]);
+      const cutMat = clayMat(0xfff5e4, { roughness: 0.5 });
+      addMesh(g, G_BOX, cutMat, [0, 0.32, 0], [0, 0.35, 0], [0.16, 0.02, 0.036]);
+      addMesh(g, G_BOX, cutMat, [0, 0.32, 0], [0, 0.35 + Math.PI / 2, 0], [0.16, 0.02, 0.036]);
       break;
     }
     case 'shrimp': {
-      addMesh(g, G_TORUS, glossyMat(0xff8fab, 0.22), [0, 0.095, 0], [Math.PI / 2, 0, 0], [0.165, 0.165, 0.2]);
-      addMesh(g, G_CONE, glossyMat(0xff4d6d, 0.22), [0.15, 0.095, 0.06], [0, 0, -Math.PI / 3], [0.075, 0.14, 0.075]);
+      // Plump curved coral tiger shrimp with cream stripes & flared red tail fin!
+      addMesh(g, G_TORUS, glossyMat(0xff758f, 0.18), [0, 0.095, 0], [Math.PI / 2, 0, 0], [0.16, 0.16, 0.22]);
+      for (let i = 0; i < 3; i++) {
+        const a = 0.6 + i * 1.1;
+        addMesh(g, G_SPHERE, glossyMat(0xfff0f3, 0.2), [Math.cos(a) * 0.155, 0.105, Math.sin(a) * 0.155], [0, 0, 0], [0.055, 0.065, 0.055]);
+      }
+      addMesh(g, G_CONE, glossyMat(0xe63946, 0.18), [0.16, 0.1, 0.06], [0, 0, -Math.PI / 3], [0.085, 0.15, 0.05]);
       break;
     }
     case 'dough': {
-      addMesh(g, G_SPHERE, clayMat(0xfaedcd, { roughness: 0.72 }), [0, 0.13, 0], [0, 0, 0], [0.24, 0.15, 0.24]);
-      addMesh(g, G_SPHERE, clayMat(0xfefae0, { roughness: 0.78 }), [0.04, 0.2, 0.02], [0, 0, 0], [0.12, 0.06, 0.12]);
+      // Flour-dusted artisan dough ball + miniature wooden rolling pin!
+      addMesh(g, G_SPHERE, clayMat(0xfaedcd, { roughness: 0.7 }), [0, 0.125, 0], [0, 0, 0], [0.24, 0.15, 0.24]);
+      addMesh(g, G_SPHERE, clayMat(0xffffff, { roughness: 0.85 }), [0.03, 0.21, 0.02], [0, 0, 0], [0.13, 0.05, 0.12]);
+      addMesh(g, G_CYL, clayMat(0xc98a4b, { roughness: 0.55 }), [0, 0.26, -0.02], [0, 0.35, Math.PI / 2], [0.042, 0.38, 0.042]);
       break;
     }
     case 'cheese': {
-      addMesh(g, G_BOX, glossyMat(0xffc300, 0.3), [0, 0.11, 0], [0, 0.35, 0], [0.28, 0.14, 0.22]);
+      addMesh(g, G_BOX, glossyMat(0xffc300, 0.26), [0, 0.11, 0], [0, 0.35, 0], [0.28, 0.14, 0.22]);
       break;
     }
   }
@@ -213,39 +230,67 @@ function buildPlateDishVisual(contents: DishComponent[]): THREE.Group {
   const g = new THREE.Group();
   const has = (c: DishComponent) => contents.includes(c);
 
-  // Oven-baked golden pizzas (Margherita & Beef Cheese Pizza!)
+  // Wood-Fired Artisanal Golden Pizzas with puffed leopard-char crust, slice lines & glossy toppings!
   if (has('margherita_pizza') || has('beef_pizza')) {
-    addMesh(g, G_CYL, clayMat(0xe09f3e, { roughness: 0.56 }), [0, 0.065, 0], [0, 0, 0], [0.3, 0.048, 0.3]);
-    addMesh(g, G_TORUS, clayMat(0xd48c2e, { roughness: 0.52 }), [0, 0.088, 0], [Math.PI / 2, 0, 0], [0.28, 0.28, 0.09]);
+    addMesh(g, G_CYL, clayMat(0xe09f3e, { roughness: 0.54 }), [0, 0.065, 0], [0, 0, 0], [0.31, 0.052, 0.31]);
+    addMesh(g, G_TORUS, clayMat(0xcf8426, { roughness: 0.48 }), [0, 0.094, 0], [Math.PI / 2, 0, 0], [0.285, 0.285, 0.11]);
+    // Authentic wood-fired crust blisters
+    for (let i = 0; i < 6; i++) {
+      const a = (i / 6) * Math.PI * 2 + 0.3;
+      addMesh(g, G_SPHERE, clayMat(0x6b3a15, { roughness: 0.7 }), [Math.cos(a) * 0.28, 0.115, Math.sin(a) * 0.28], [0, 0, 0], [0.036, 0.018, 0.03]);
+    }
+    // Crisp 6-slice cut lines across the pizza!
+    const cutMat = clayMat(0x8c4a19, { roughness: 0.6 });
+    for (let i = 0; i < 3; i++) {
+      addMesh(g, G_BOX, cutMat, [0, 0.104, 0], [0, (i * Math.PI) / 3, 0], [0.52, 0.006, 0.01]);
+    }
+
     if (has('margherita_pizza')) {
-      addMesh(g, G_CYL, glossyMat(0xe63946, 0.2), [0, 0.092, 0], [0, 0, 0], [0.25, 0.015, 0.25]);
-      for (const [mx, mz] of [[-0.09, -0.06], [0.09, -0.04], [-0.02, 0.1], [0.08, 0.08]]) {
-        addMesh(g, G_CYL, glossyMat(0xfff8eb, 0.22), [mx, 0.106, mz], [0, 0, 0], [0.068, 0.016, 0.068]);
+      addMesh(g, G_CYL, glossyMat(0xd92638, 0.16), [0, 0.096, 0], [0, 0, 0], [0.255, 0.016, 0.255]);
+      // Bubbling white fresh mozzarella medallions + cherry tomato halves + emerald basil leaves!
+      for (const [mx, mz] of [[-0.1, -0.07], [0.1, -0.05], [-0.03, 0.11], [0.09, 0.09], [-0.11, 0.06]]) {
+        addMesh(g, G_CYL, glossyMat(0xfffaf0, 0.18), [mx, 0.112, mz], [0, 0, 0], [0.064, 0.018, 0.064]);
       }
-      for (const [bx, bz] of [[-0.02, -0.01], [0.06, -0.09], [-0.1, 0.06]]) {
-        addMesh(g, G_SPHERE, glossyMat(0x40916c, 0.28), [bx, 0.118, bz], [0, 0.5, 0], [0.05, 0.014, 0.03]);
+      for (const [bx, bz, ry] of [[-0.01, -0.01, 0.4], [0.06, -0.1, -0.6], [-0.1, 0.02, 1.1], [0.03, 0.08, -0.3]]) {
+        addMesh(g, G_SPHERE, glossyMat(0x2d9348, 0.24), [bx, 0.128, bz], [0.12, ry, 0], [0.058, 0.016, 0.034]);
       }
     } else {
-      addMesh(g, G_CYL, glossyMat(0xffbe0b, 0.22), [0, 0.092, 0], [0, 0, 0], [0.25, 0.015, 0.25]);
-      for (const [bx, bz, ry] of [[-0.09, -0.06, 0.4], [0.09, -0.04, -0.5], [0, 0.09, 0.2], [-0.07, 0.07, 1.1]]) {
-        addMesh(g, G_BOX, glossyMat(0x7f2b20, 0.3), [bx, 0.11, bz], [0, ry, 0], [0.11, 0.03, 0.065]);
+      addMesh(g, G_CYL, glossyMat(0xffbe0b, 0.18), [0, 0.096, 0], [0, 0, 0], [0.255, 0.016, 0.255]);
+      // Seared marbled beef strips + crispy golden onion rings + parsley flecks!
+      for (const [bx, bz, ry] of [[-0.1, -0.06, 0.4], [0.1, -0.04, -0.5], [0, 0.1, 0.2], [-0.08, 0.07, 1.1], [0.08, 0.08, -0.9]]) {
+        addMesh(g, G_BOX, glossyMat(0x742318, 0.26), [bx, 0.116, bz], [0, ry, 0], [0.115, 0.034, 0.062]);
+      }
+      for (const [px, pz] of [[-0.02, -0.02], [0.05, 0.02], [-0.06, -0.1]]) {
+        addMesh(g, G_SPHERE, glossyMat(0x40916c, 0.25), [px, 0.128, pz], [0, 0, 0], [0.026, 0.012, 0.026]);
       }
     }
     return g;
   }
 
-  // Steamed Dim Sum Dumplings (Xiaolongbao & Jade Shrimp Dumplings!)
+  // Artisanal Steamed Cantonese Dim Sum on bamboo liner + tiny black vinegar dipping saucer!
   if (has('xiaolongbao') || has('shrimp_dumpling')) {
     const isShrimp = has('shrimp_dumpling');
-    const skinMat = glossyMat(isShrimp ? 0xd8f3dc : 0xfffdf8, 0.24);
-    for (const [dx, dz] of [[-0.12, 0.07], [0.12, 0.07], [0, -0.11]]) {
-      addMesh(g, G_SPHERE, skinMat, [dx, 0.115, dz], [0, 0, 0], [0.115, 0.095, 0.115]);
+    // Woven pale-green bamboo leaf liner beneath dumplings
+    addMesh(g, G_CYL, clayMat(0x74c69d, { roughness: 0.6 }), [0, 0.068, 0], [0, 0, 0], [0.27, 0.012, 0.27]);
+    const skinMat = glossyMat(isShrimp ? 0xd8f3dc : 0xfffdf8, 0.18);
+    const pleatMat = clayMat(isShrimp ? 0xb7e4c7 : 0xefe5d8, { roughness: 0.48 });
+
+    for (const [dx, dz] of [[-0.115, 0.065], [0.115, 0.065], [0, -0.105]]) {
+      addMesh(g, G_SPHERE, skinMat, [dx, 0.12, dz], [0, 0, 0], [0.112, 0.092, 0.112]);
+      // Sculpted fluted dim-sum pleats!
+      for (let p = 0; p < 5; p++) {
+        const a = (p / 5) * Math.PI * 2;
+        addMesh(g, G_BOX, pleatMat, [dx + Math.cos(a) * 0.045, 0.19, dz + Math.sin(a) * 0.045], [0.35, -a, 0], [0.07, 0.014, 0.018]);
+      }
       if (isShrimp) {
-        addMesh(g, G_SPHERE, glossyMat(0xff8fab, 0.2), [dx, 0.14, dz], [0, 0, 0], [0.055, 0.04, 0.055]);
+        addMesh(g, G_SPHERE, glossyMat(0xff758f, 0.16), [dx, 0.145, dz], [0, 0, 0], [0.062, 0.042, 0.052]);
       } else {
-        addMesh(g, G_CONE, clayMat(0xe6ccb2, { roughness: 0.55 }), [dx, 0.205, dz], [0, 0, 0], [0.045, 0.055, 0.045]);
+        addMesh(g, G_CONE, clayMat(0xe6ccb2, { roughness: 0.5 }), [dx, 0.215, dz], [0, 0, 0], [0.042, 0.05, 0.042]);
       }
     }
+    // Cute tiny dark-ceramic soy/vinegar saucer tucked on the rim!
+    addMesh(g, G_CYL, glossyMat(0x2b2d42, 0.2), [0.18, 0.08, -0.15], [0, 0, 0], [0.075, 0.03, 0.075]);
+    addMesh(g, G_CYL, glossyMat(0x3a1812, 0.1), [0.18, 0.096, -0.15], [0, 0, 0], [0.058, 0.01, 0.058]);
     return g;
   }
 
@@ -328,36 +373,41 @@ function buildPlateDishVisual(contents: DishComponent[]): THREE.Group {
     return g;
   }
 
-  // Artisan Maki Sushi Trio + pickled ginger & wasabi dollop!
+  // Gourmet Overcooked 2 Sushi Platter on dark slate geta board with marbled salmon, maki, ginger & wasabi!
   if (has('nori') || has('salmon_chopped') || has('cucumber_chopped')) {
+    addMesh(g, G_BOX, clayMat(0x232730, { roughness: 0.45 }), [0, 0.072, 0], [0, 0.08, 0], [0.48, 0.03, 0.38]);
     const offsets: Array<[number, number]> = [
       [-0.14, 0.06],
       [0.14, 0.06],
-      [0, -0.12],
+      [0, -0.1],
     ];
     for (const [ox, oz] of offsets) {
       if (has('nori')) {
-        addMesh(g, G_CYL, clayMat(0x163829, { roughness: 0.72 }), [ox, 0.1, oz], [0, 0, 0], [0.12, 0.145, 0.12]);
+        addMesh(g, G_CYL, clayMat(0x133325, { roughness: 0.7 }), [ox, 0.115, oz], [0, 0, 0], [0.115, 0.14, 0.115]);
       }
       if (has('rice_cooked')) {
-        addMesh(g, G_CYL, glossyMat(0xfffdf8, 0.35), [ox, 0.115, oz], [0, 0, 0], [0.1, 0.13, 0.1]);
+        addMesh(g, G_CYL, glossyMat(0xfffdf8, 0.3), [ox, 0.13, oz], [0, 0, 0], [0.095, 0.125, 0.095]);
       }
       if (has('salmon_chopped')) {
-        addMesh(g, G_BOX, glossyMat(0xff784f, 0.2), [ox, 0.185, oz], [0, 0.25, 0], [0.16, 0.05, 0.11]);
+        addMesh(g, G_BOX, glossyMat(0xff7247, 0.16), [ox, 0.2, oz], [0, 0.25, 0], [0.175, 0.052, 0.115]);
+        addMesh(g, G_BOX, glossyMat(0xffe8de, 0.2), [ox - 0.03, 0.228, oz], [0, 0.45, 0], [0.02, 0.01, 0.11]);
+        addMesh(g, G_BOX, glossyMat(0xffe8de, 0.2), [ox + 0.035, 0.228, oz], [0, 0.45, 0], [0.02, 0.01, 0.11]);
       }
       if (has('cucumber_chopped')) {
-        addMesh(g, G_CYL, glossyMat(0x38b000, 0.24), [ox, 0.18, oz], [0, 0, 0], [0.052, 0.05, 0.052]);
+        addMesh(g, G_CYL, glossyMat(0x2d9348, 0.2), [ox, 0.195, oz], [0, 0, 0], [0.052, 0.048, 0.052]);
+        addMesh(g, G_CYL, glossyMat(0xc7f9cc, 0.2), [ox, 0.22, oz], [0, 0, 0], [0.028, 0.012, 0.028]);
       }
     }
     if (has('rice_cooked') && has('nori')) {
-      // Cute green wasabi dollop & pink pickled ginger garnish!
-      addMesh(g, G_CONE, glossyMat(0x80ed29, 0.35), [-0.2, 0.09, -0.14], [0, 0, 0], [0.045, 0.07, 0.045]);
-      addMesh(g, G_SPHERE, glossyMat(0xffb3c1, 0.3), [0.2, 0.08, -0.14], [0, 0, 0], [0.055, 0.03, 0.045]);
+      // Sculpted emerald wasabi peak & pink pickled ginger rosette!
+      addMesh(g, G_CONE, glossyMat(0x70e000, 0.3), [-0.18, 0.115, -0.12], [0, 0, 0], [0.048, 0.08, 0.048]);
+      addMesh(g, G_SPHERE, glossyMat(0xffa6be, 0.24), [0.18, 0.105, -0.12], [0, 0.4, 0], [0.06, 0.032, 0.048]);
+      addMesh(g, G_SPHERE, glossyMat(0xffccd5, 0.24), [0.16, 0.12, -0.1], [0, -0.4, 0], [0.045, 0.026, 0.036]);
     }
     return g;
   }
 
-  // Glossy Ceramic Soup & Hotpot Bowls
+  // Glossy Ceramic Donabe Soup & Hotpot Bowls with curved side handles, cross-cut shiitake & scallions!
   if (
     has('tomato_egg_soup') ||
     has('tomato_beef_hotpot') ||
@@ -369,36 +419,57 @@ function buildPlateDishVisual(contents: DishComponent[]): THREE.Group {
       : has('mushroom_shrimp_hotpot')
         ? 0xe9c46a
         : 0xc1121f;
-    const bowlColor = has('tomato_egg_soup') ? 0xfffdf8 : 0x2b2d42;
-    addMesh(g, G_CYL, glossyMat(bowlColor, 0.18), [0, 0.11, 0], [0, 0, 0], [0.29, 0.18, 0.29]);
-    addMesh(g, G_TORUS, glossyMat(0xffd166, 0.22), [0, 0.195, 0], [Math.PI / 2, 0, 0], [0.28, 0.28, 0.06]);
-    addMesh(g, G_CYL, glossyMat(brothColor, 0.12), [0, 0.19, 0], [0, 0, 0], [0.255, 0.025, 0.255]);
+    const bowlColor = has('tomato_egg_soup') ? 0xfffdf8 : 0x26283a;
+    addMesh(g, G_CYL, glossyMat(bowlColor, 0.16), [0, 0.12, 0], [0, 0, 0], [0.295, 0.19, 0.295]);
+    addMesh(g, G_TORUS, glossyMat(0xffd166, 0.2), [0, 0.21, 0], [Math.PI / 2, 0, 0], [0.285, 0.285, 0.065]);
+    // Curved ceramic donabe side handles!
+    for (const side of [-0.31, 0.31]) {
+      addMesh(g, G_TORUS, glossyMat(bowlColor, 0.2), [side, 0.175, 0], [0, Math.PI / 2, 0], [0.055, 0.055, 0.12]);
+    }
+    addMesh(g, G_CYL, glossyMat(brothColor, 0.08), [0, 0.205, 0], [0, 0, 0], [0.258, 0.025, 0.258]);
 
     if (has('tomato_egg_soup')) {
-      addMesh(g, G_SPHERE, glossyMat(0xffe66d, 0.22), [-0.08, 0.21, 0.03], [0, 0, 0], [0.1, 0.032, 0.07]);
-      addMesh(g, G_SPHERE, glossyMat(0xffe66d, 0.22), [0.09, 0.21, -0.05], [0, 0, 0], [0.08, 0.032, 0.06]);
-      addMesh(g, G_SPHERE, glossyMat(0x38b000, 0.25), [0.02, 0.215, 0.09], [0, 0, 0], [0.038, 0.02, 0.038]);
+      addMesh(g, G_SPHERE, glossyMat(0xffe66d, 0.18), [-0.09, 0.228, 0.03], [0, 0, 0], [0.11, 0.036, 0.07]);
+      addMesh(g, G_SPHERE, glossyMat(0xffe66d, 0.18), [0.09, 0.228, -0.05], [0, 0, 0], [0.085, 0.036, 0.06]);
+      addMesh(g, G_SPHERE, glossyMat(0xe63946, 0.16), [-0.02, 0.23, -0.08], [0, 0, 0], [0.065, 0.038, 0.05]);
+      for (const [gx, gz] of [[0.02, 0.09], [-0.05, 0.1], [0.11, 0.05]]) {
+        addMesh(g, G_TORUS, glossyMat(0x38b000, 0.22), [gx, 0.234, gz], [Math.PI / 2, 0, 0], [0.026, 0.026, 0.18]);
+      }
     } else {
       if (has('tomato_beef_hotpot') || has('deluxe_hotpot')) {
-        addMesh(g, G_BOX, glossyMat(0x9b2226, 0.28), [-0.09, 0.215, -0.03], [0.18, 0.5, 0], [0.15, 0.045, 0.1]);
-        addMesh(g, G_CYL, glossyMat(0xef233c, 0.18), [0.09, 0.21, -0.08], [0, 0, 0], [0.075, 0.032, 0.075]);
+        addMesh(g, G_BOX, glossyMat(0x9b2226, 0.24), [-0.09, 0.232, -0.02], [0.18, 0.5, 0], [0.155, 0.048, 0.105]);
+        addMesh(g, G_BOX, clayMat(0xffd6e0), [-0.09, 0.255, -0.02], [0.18, 0.5, 0], [0.12, 0.012, 0.025]);
+        addMesh(g, G_CYL, glossyMat(0xef233c, 0.16), [0.09, 0.228, -0.08], [0, 0, 0], [0.075, 0.034, 0.075]);
       }
       if (has('mushroom_shrimp_hotpot') || has('deluxe_hotpot')) {
-        addMesh(g, G_SPHERE, glossyMat(0xff8fab, 0.2), [0.08, 0.215, 0.08], [0, 0, 0], [0.08, 0.052, 0.08]);
-        addMesh(g, G_SPHERE, glossyMat(0x8d5b4c, 0.3), [-0.06, 0.215, 0.1], [0, 0, 0], [0.07, 0.048, 0.07]);
+        addMesh(g, G_TORUS, glossyMat(0xff758f, 0.16), [0.08, 0.236, 0.07], [Math.PI / 2, 0, 0.4], [0.075, 0.075, 0.22]);
+        addMesh(g, G_SPHERE, glossyMat(0x7f4f3c, 0.28), [-0.07, 0.236, 0.1], [0, 0, 0], [0.075, 0.05, 0.075]);
+        addMesh(g, G_BOX, clayMat(0xfff5e4), [-0.07, 0.282, 0.1], [0, 0.4, 0], [0.07, 0.012, 0.016]);
+        addMesh(g, G_BOX, clayMat(0xfff5e4), [-0.07, 0.282, 0.1], [0, 0.4 + Math.PI / 2, 0], [0.07, 0.012, 0.016]);
+      }
+      // Vibrant scallion rings garnish!
+      for (const [gx, gz] of [[0, 0.02], [0.04, -0.02]]) {
+        addMesh(g, G_TORUS, glossyMat(0x52b788, 0.22), [gx, 0.238, gz], [Math.PI / 2, 0, 0], [0.024, 0.024, 0.18]);
       }
     }
     return g;
   }
 
-  // Rice & Tomato-Egg Stir-Fry
+  // Fluffy Sesame Rice & Glossy Golden Tomato-Egg Stir-Fry with fresh scallions!
   if (has('rice_cooked')) {
-    addMesh(g, G_SPHERE, glossyMat(0xfffdf8, 0.38), [-0.05, 0.09, 0], [0, 0, 0], [0.22, 0.15, 0.22]);
+    addMesh(g, G_SPHERE, glossyMat(0xfffdf8, 0.32), [-0.07, 0.095, 0], [0, 0, 0], [0.225, 0.155, 0.225]);
+    for (const [sx, sz] of [[-0.09, -0.04], [-0.04, 0.03], [-0.11, 0.04], [-0.06, -0.07]]) {
+      addMesh(g, G_SPHERE, clayMat(0x231f20), [sx, 0.238, sz], [0, 0, 0], [0.014, 0.008, 0.01]);
+    }
   }
   if (has('stir_fry_tomato_egg')) {
-    addMesh(g, G_SPHERE, glossyMat(0xffbe0b, 0.2), [0.09, 0.14, 0.04], [0, 0, 0], [0.14, 0.085, 0.13]);
-    addMesh(g, G_SPHERE, glossyMat(0xe63946, 0.18), [-0.02, 0.15, 0.1], [0, 0, 0], [0.1, 0.065, 0.095]);
-    addMesh(g, G_SPHERE, glossyMat(0xffbe0b, 0.2), [0.04, 0.16, -0.08], [0, 0, 0], [0.11, 0.075, 0.11]);
+    addMesh(g, G_SPHERE, glossyMat(0xffbe0b, 0.16), [0.1, 0.145, 0.04], [0, 0, 0], [0.145, 0.09, 0.135]);
+    addMesh(g, G_SPHERE, glossyMat(0xe63946, 0.16), [-0.01, 0.16, 0.1], [0, 0, 0], [0.1, 0.068, 0.095]);
+    addMesh(g, G_SPHERE, glossyMat(0xffcf33, 0.16), [0.05, 0.175, -0.07], [0, 0, 0], [0.11, 0.075, 0.11]);
+    addMesh(g, G_SPHERE, glossyMat(0xe63946, 0.16), [0.14, 0.17, -0.03], [0, 0, 0], [0.075, 0.055, 0.07]);
+    for (const [gx, gz] of [[0.06, 0.04], [0.12, 0.09], [0.02, -0.02]]) {
+      addMesh(g, G_TORUS, glossyMat(0x38b000, 0.22), [gx, 0.23, gz], [Math.PI / 2, 0, 0], [0.022, 0.022, 0.18]);
+    }
   }
   if (has('tomato_chopped') && !has('stir_fry_tomato_egg')) {
     addMesh(g, G_CYL, glossyMat(0xef233c, 0.18), [0, 0.07, 0], [0, 0, 0], [0.18, 0.055, 0.18]);

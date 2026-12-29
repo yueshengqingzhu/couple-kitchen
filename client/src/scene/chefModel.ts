@@ -62,6 +62,8 @@ export class ChefRig3D {
   private rightFoot = new THREE.Mesh(G_CAPSULE, clayMat(0x3a2620, { roughness: 0.52 }));
   private leftEye = new THREE.Group();
   private rightEye = new THREE.Group();
+  private leftBrow!: THREE.Mesh;
+  private rightBrow!: THREE.Mesh;
   private smileMesh: THREE.Mesh;
   private panicMouthMesh: THREE.Mesh;
   private knifeGroup = new THREE.Group();
@@ -86,6 +88,7 @@ export class ChefRig3D {
   private dizzyTimer = 0;
   private celebrateTimer = 0;
   private teleportTimer = 0;
+  private throwTimer = 0;
   private walkPhase = 0;
   private blinkTimer = 2.5;
 
@@ -336,6 +339,8 @@ export class ChefRig3D {
       brow.scale.set(0.028, 0.07, 0.025);
       brow.position.set(side * 0.13, 0.135, 0.31);
       this.headGroup.add(brow);
+      if (side === -1) this.leftBrow = brow;
+      else this.rightBrow = brow;
 
       const cheek = new THREE.Mesh(G_SPHERE, cheekMat);
       cheek.scale.set(0.072, 0.042, 0.025);
@@ -696,6 +701,11 @@ export class ChefRig3D {
     this.popImpulse = 1.0;
   }
 
+  triggerThrowFling(): void {
+    this.throwTimer = 0.24;
+    this.popImpulse = 0.9;
+  }
+
   update(
     chef: ChefState,
     isControlled: boolean,
@@ -728,16 +738,39 @@ export class ChefRig3D {
       this.sweatDrop.position.y = 0.16 - ((nowSec * 1.4) % 0.14);
     }
 
-    // Expressive eye blinking + panic mouth when fire breaks out!
+    // Expressive eye blinking, dynamic eyebrows & panic mouth!
     this.blinkTimer -= dt;
     if (this.blinkTimer <= -0.11) {
       this.blinkTimer = 2.4 + Math.random() * 2.5;
     }
-    const eyeScaleY = this.blinkTimer < 0 ? 0.12 : hasActiveFire ? 1.18 : 1.0;
+    const isFocused = chef.busyAction === 'chop' || chef.busyAction === 'wash' || chef.busyAction === 'extinguish';
+    const eyeScaleY = this.blinkTimer < 0 ? 0.12 : hasActiveFire ? 1.2 : isFocused ? 0.86 : 1.0;
     this.leftEye.scale.y = eyeScaleY;
     this.rightEye.scale.y = eyeScaleY;
     this.smileMesh.visible = !hasActiveFire && chef.busyAction !== 'extinguish';
     this.panicMouthMesh.visible = hasActiveFire || chef.busyAction === 'extinguish';
+
+    if (this.leftBrow && this.rightBrow) {
+      if (hasActiveFire) {
+        // High arched panicked brows!
+        this.leftBrow.position.y = 0.165;
+        this.rightBrow.position.y = 0.165;
+        this.leftBrow.rotation.z = Math.PI / 2 - 0.34;
+        this.rightBrow.rotation.z = Math.PI / 2 + 0.34;
+      } else if (isFocused) {
+        // Determined furrowed Overcooked chopping brows!
+        this.leftBrow.position.y = 0.122;
+        this.rightBrow.position.y = 0.122;
+        this.leftBrow.rotation.z = Math.PI / 2 + 0.32;
+        this.rightBrow.rotation.z = Math.PI / 2 - 0.32;
+      } else {
+        const happyLift = this.celebrateTimer > 0 ? 0.025 : 0;
+        this.leftBrow.position.y = 0.135 + happyLift;
+        this.rightBrow.position.y = 0.135 + happyLift;
+        this.leftBrow.rotation.z = Math.PI / 2 + 0.14;
+        this.rightBrow.rotation.z = Math.PI / 2 - 0.14;
+      }
+    }
 
     // Smooth angular facing
     const targetAngle = Math.atan2(chef.facingX, chef.facingY);
@@ -772,87 +805,120 @@ export class ChefRig3D {
     this.headGroup.rotation.set(0, 0, 0);
 
     if (chef.busyAction === 'chop') {
+      // Snappy asymmetric Overcooked chop slam! Quick wind-up -> crisp downward impact + recoil!
       this.knifeGroup.visible = true;
       this.chopSlashMesh.visible = true;
-      const chopWave = Math.sin(nowSec * 28);
-      this.chopSlashMesh.rotation.x = chopWave * 0.6;
-      (this.chopSlashMesh.material as THREE.MeshBasicMaterial).opacity = 0.35 + Math.abs(chopWave) * 0.45;
-      this.rightArm.rotation.set(-1.18 + chopWave * 0.74, 0, -0.15);
-      this.leftArm.rotation.set(-0.95, 0.2, 0.15);
-      this.torsoGroup.rotation.x = 0.2 + chopWave * 0.06;
-      this.headGroup.rotation.x = 0.24;
-      this.bodyPivot.position.y = Math.abs(chopWave) * 0.045;
+      const rawPhase = (nowSec * 5.2) % 1;
+      const slam = rawPhase < 0.28 ? Math.sin((rawPhase / 0.28) * Math.PI * 0.5) : Math.cos(((rawPhase - 0.28) / 0.72) * Math.PI * 0.5);
+      const impact = rawPhase < 0.22 ? 1 - rawPhase / 0.22 : 0;
+      this.chopSlashMesh.rotation.x = -0.35 + slam * 1.1;
+      (this.chopSlashMesh.material as THREE.MeshBasicMaterial).opacity = 0.2 + impact * 0.7;
+      this.rightArm.rotation.set(-1.75 + (1 - slam) * 1.25, 0, -0.16);
+      this.leftArm.rotation.set(-0.98 - impact * 0.12, 0.24, 0.16);
+      this.torsoGroup.rotation.x = 0.16 + impact * 0.15;
+      this.torsoGroup.rotation.y = (slam - 0.5) * 0.16;
+      this.headGroup.rotation.x = 0.22 + impact * 0.14;
+      this.bodyPivot.position.y = slam * 0.055;
       this.bodyPivot.scale.set(
-        baseScale * (1 + Math.abs(chopWave) * 0.05),
-        baseScale * (1 - Math.abs(chopWave) * 0.06),
-        baseScale * (1 + Math.abs(chopWave) * 0.05)
+        baseScale * (1 + impact * 0.09),
+        baseScale * (1 - impact * 0.1),
+        baseScale * (1 + impact * 0.09)
       );
     } else if (chef.busyAction === 'wash') {
-      const scrub = Math.sin(nowSec * 20);
-      this.leftArm.rotation.set(-1.05 + scrub * 0.36, 0.26, 0.1);
-      this.rightArm.rotation.set(-1.05 - scrub * 0.36, -0.26, -0.1);
-      this.torsoGroup.rotation.x = 0.2;
-      this.torsoGroup.rotation.z = scrub * 0.08;
-      this.bodyPivot.position.y = 0.02;
+      // Circular counter-rotating scrubbing arms!
+      const t = nowSec * 18;
+      this.leftArm.rotation.set(-1.05 + Math.sin(t) * 0.34, 0.26 + Math.cos(t) * 0.22, 0.1);
+      this.rightArm.rotation.set(-1.05 - Math.sin(t) * 0.34, -0.26 - Math.cos(t) * 0.22, -0.1);
+      this.torsoGroup.rotation.x = 0.22;
+      this.torsoGroup.rotation.z = Math.sin(t) * 0.1;
+      this.headGroup.rotation.x = 0.18;
+      this.bodyPivot.position.y = 0.02 + Math.abs(Math.cos(t)) * 0.025;
       this.bodyPivot.scale.setScalar(baseScale);
     } else if (chef.busyAction === 'extinguish') {
-      const jitter = Math.sin(nowSec * 45) * 0.06;
+      const jitter = Math.sin(nowSec * 45) * 0.07;
       this.leftArm.rotation.set(-1.15 + jitter, 0.25, 0);
       this.rightArm.rotation.set(-1.15 - jitter, -0.25, 0);
-      this.torsoGroup.rotation.x = -0.12 + jitter;
+      this.torsoGroup.rotation.x = -0.15 + jitter;
       this.bodyPivot.position.y = 0;
-      this.bodyPivot.scale.set(baseScale * 1.04, baseScale * 0.96, baseScale * 1.04);
+      this.bodyPivot.scale.set(baseScale * 1.05, baseScale * 0.95, baseScale * 1.05);
     } else if (isDashing) {
-      this.walkPhase += dt * 32;
-      this.torsoGroup.rotation.x = 0.42;
-      this.leftArm.rotation.set(chef.holding ? -1.12 : 0.65, 0, 0.25);
-      this.rightArm.rotation.set(chef.holding ? -1.12 : 0.65, 0, -0.25);
-      this.leftFoot.position.z = Math.sin(this.walkPhase) * 0.2;
-      this.rightFoot.position.z = -Math.sin(this.walkPhase) * 0.2;
-      this.bodyPivot.position.y = 0.08;
-      this.bodyPivot.scale.set(baseScale * 0.88, baseScale * 1.12, baseScale * 1.16);
+      this.walkPhase += dt * 34;
+      this.torsoGroup.rotation.x = 0.5;
+      this.headGroup.rotation.x = -0.24;
+      this.leftArm.rotation.set(chef.holding ? -1.12 : 0.78, 0, 0.28);
+      this.rightArm.rotation.set(chef.holding ? -1.12 : 0.78, 0, -0.28);
+      this.leftFoot.position.z = Math.sin(this.walkPhase) * 0.22;
+      this.rightFoot.position.z = -Math.sin(this.walkPhase) * 0.22;
+      this.bodyPivot.position.y = 0.1;
+      this.bodyPivot.scale.set(baseScale * 0.86, baseScale * 1.12, baseScale * 1.2);
     } else if (isMoving) {
-      this.walkPhase += dt * Math.min(24, speed * 5.2);
+      this.walkPhase += dt * Math.min(25, speed * 5.4);
       const stride = Math.sin(this.walkPhase);
       const bounce = Math.abs(Math.cos(this.walkPhase));
 
-      this.leftFoot.position.z = 0.03 + stride * 0.16;
-      this.rightFoot.position.z = 0.03 - stride * 0.16;
-      this.leftFoot.position.y = 0.08 + Math.max(0, stride) * 0.07;
-      this.rightFoot.position.y = 0.08 + Math.max(0, -stride) * 0.07;
+      this.leftFoot.position.z = 0.03 + stride * 0.18;
+      this.rightFoot.position.z = 0.03 - stride * 0.18;
+      this.leftFoot.position.y = 0.08 + Math.max(0, stride) * 0.085;
+      this.rightFoot.position.y = 0.08 + Math.max(0, -stride) * 0.085;
 
-      this.bodyPivot.position.y = bounce * 0.09;
-      this.torsoGroup.rotation.z = stride * (holdingHeavy ? 0.15 : 0.1);
-      this.torsoGroup.rotation.x = holdingHeavy ? -0.07 : 0.14;
-      this.headGroup.rotation.z = -stride * 0.05;
+      this.bodyPivot.position.y = bounce * 0.1;
+      this.torsoGroup.rotation.z = stride * (holdingHeavy ? 0.17 : 0.12);
+      this.torsoGroup.rotation.x = holdingHeavy ? -0.09 : 0.17;
+      // Follow-through head lag & counter-bob!
+      this.headGroup.rotation.z = -stride * 0.08;
+      this.headGroup.rotation.x = -bounce * 0.06;
 
       if (chef.holding) {
-        this.leftArm.rotation.set(-1.14, 0.22, 0);
-        this.rightArm.rotation.set(-1.14, -0.22, 0);
+        const elbowFlare = holdingHeavy ? 0.28 : 0.16;
+        this.leftArm.rotation.set(-1.16 + bounce * 0.08, elbowFlare, 0.08);
+        this.rightArm.rotation.set(-1.16 + bounce * 0.08, -elbowFlare, -0.08);
       } else {
-        this.leftArm.rotation.set(-stride * 0.85, 0, 0.12);
-        this.rightArm.rotation.set(stride * 0.85, 0, -0.12);
+        this.leftArm.rotation.set(-stride * 0.95, 0, 0.14);
+        this.rightArm.rotation.set(stride * 0.95, 0, -0.14);
       }
 
-      const sx = baseScale * (1 - bounce * 0.05 - popStretch * 0.5);
-      const sy = baseScale * (1 + bounce * 0.07 + popStretch);
+      const sx = baseScale * (1 - bounce * 0.06 - popStretch * 0.5);
+      const sy = baseScale * (1 + bounce * 0.08 + popStretch);
       this.bodyPivot.scale.set(sx, sy, sx);
     } else {
       const breath = Math.sin(nowSec * 3.4 + chef.seat * 1.7);
       this.leftFoot.position.set(-0.14, 0.08, 0.03);
       this.rightFoot.position.set(0.14, 0.08, 0.03);
       this.bodyPivot.position.y = 0;
-      this.headGroup.rotation.z = Math.sin(nowSec * 1.6 + chef.seat) * 0.06;
+      // Cute idle personality head-tilt & curiosity look!
+      this.headGroup.rotation.z = Math.sin(nowSec * 1.5 + chef.seat * 2) * 0.085;
+      this.headGroup.rotation.y = Math.sin(nowSec * 0.9 + chef.seat) * 0.12;
       if (chef.holding) {
-        this.leftArm.rotation.set(-1.12, 0.22, 0);
-        this.rightArm.rotation.set(-1.12, -0.22, 0);
+        this.leftArm.rotation.set(-1.12 + breath * 0.04, holdingHeavy ? 0.28 : 0.2, 0);
+        this.rightArm.rotation.set(-1.12 + breath * 0.04, holdingHeavy ? -0.28 : -0.2, 0);
       } else {
-        this.leftArm.rotation.set(0.06, 0, 0.12 + breath * 0.04);
-        this.rightArm.rotation.set(0.06, 0, -0.12 - breath * 0.04);
+        this.leftArm.rotation.set(0.06, 0, 0.12 + breath * 0.05);
+        this.rightArm.rotation.set(0.06, 0, -0.12 - breath * 0.05);
       }
-      const sy = baseScale * (1 + breath * 0.025 + popStretch);
-      const sx = baseScale * (1 - breath * 0.015 - popStretch * 0.5);
+      const sy = baseScale * (1 + breath * 0.028 + popStretch);
+      const sx = baseScale * (1 - breath * 0.016 - popStretch * 0.5);
       this.bodyPivot.scale.set(sx, sy, sx);
+    }
+
+    // Playful inertial bounce & tilt on held food/cookware!
+    this.holdAnchor.position.y = 0.04 + (isMoving ? Math.abs(Math.cos(this.walkPhase)) * 0.06 : 0) + (this.celebrateTimer > 0 ? 0.12 : 0);
+    this.holdAnchor.rotation.z = isMoving ? -Math.sin(this.walkPhase) * 0.08 : 0;
+
+    // Throw fling follow-through arm whip!
+    if (this.throwTimer > 0) {
+      this.throwTimer = Math.max(0, this.throwTimer - dt);
+      const tp = this.throwTimer / 0.24;
+      this.torsoGroup.rotation.x += (1 - tp) * 0.34;
+      this.leftArm.rotation.x = -1.65 + (1 - tp) * 0.9;
+      this.rightArm.rotation.x = -1.65 + (1 - tp) * 0.9;
+      this.bodyPivot.position.y += Math.sin(tp * Math.PI) * 0.14;
+    }
+
+    // Physical dizzy reel-back & wobble on bump!
+    if (this.dizzyTimer > 0.75) {
+      const dp = (this.dizzyTimer - 0.75) / 0.45;
+      this.torsoGroup.rotation.x -= dp * 0.32;
+      this.torsoGroup.rotation.z += Math.sin(nowSec * 28) * 0.22 * dp;
     }
 
     // Secondary playful hat wiggle, wagging animal tail, dash speed-burst & portal spin-pop!

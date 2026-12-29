@@ -17,6 +17,7 @@ export class KitchenRenderer {
   private sunLight: THREE.DirectionalLight;
   private stoveLight: THREE.PointLight;
   private servingLight: THREE.PointLight;
+  private themeAccentLight: THREE.PointLight;
 
   private stage = new KitchenStage3D();
   private fx = new FxSystem3D();
@@ -55,37 +56,48 @@ export class KitchenRenderer {
 
     this.camera = new THREE.PerspectiveCamera(32, 16 / 9, 0.5, 95);
 
-    // Warm calibrated Overcooked 2 lighting (rich contrast, zero white wash-out!)
-    this.hemiLight = new THREE.HemisphereLight(0xfff1dc, 0x523124, 0.72);
+    // Warm Pixar/Overcooked 3-Point Studio Lighting: warm honey key + cool sky bounce + peach rim!
+    this.hemiLight = new THREE.HemisphereLight(0xfff2dc, 0x4b3346, 0.72);
     this.scene.add(this.hemiLight);
 
-    this.sunLight = new THREE.DirectionalLight(0xffe9c2, 1.45);
+    this.sunLight = new THREE.DirectionalLight(0xfff0d2, 1.62);
     this.sunLight.position.set(12, 17, 13);
     this.sunLight.castShadow = true;
     this.sunLight.shadow.mapSize.set(2048, 2048);
+    this.sunLight.shadow.radius = 2.6;
     this.sunLight.shadow.camera.near = 2;
     this.sunLight.shadow.camera.far = 48;
     this.sunLight.shadow.camera.left = -13;
     this.sunLight.shadow.camera.right = 13;
     this.sunLight.shadow.camera.top = 11;
     this.sunLight.shadow.camera.bottom = -11;
-    this.sunLight.shadow.bias = -0.0005;
+    this.sunLight.shadow.bias = -0.0004;
     this.sunLight.shadow.normalBias = 0.025;
     this.sunLight.target.position.set(7, 0, 4);
     this.scene.add(this.sunLight, this.sunLight.target);
 
-    const rimLight = new THREE.DirectionalLight(0xffb5a7, 0.45);
-    rimLight.position.set(-7, 11, -5);
+    // Cool lavender-sky bounce fill from opposite diagonal for crisp toy-diorama depth!
+    const coolFill = new THREE.DirectionalLight(0xa3c8ff, 0.48);
+    coolFill.position.set(-10, 9, 8);
+    this.scene.add(coolFill);
+
+    // Warm golden rim backlight kissing chef silhouettes & rising steam!
+    const rimLight = new THREE.DirectionalLight(0xffc899, 0.58);
+    rimLight.position.set(-6, 12, -7);
     this.scene.add(rimLight);
 
-    // Warm dynamic atmospheric PointLights (serving heat lamp + stove/fire glow!)
-    this.servingLight = new THREE.PointLight(0xffcf66, 2.2, 6.5, 1.5);
+    // Warm dynamic atmospheric PointLights (serving heat lamp + stove/fire glow + biome accent!)
+    this.servingLight = new THREE.PointLight(0xffcf66, 2.3, 6.8, 1.5);
     this.servingLight.position.set(13.2, 1.85, 1.5);
     this.scene.add(this.servingLight);
 
-    this.stoveLight = new THREE.PointLight(0xff7b29, 0.8, 8.0, 1.4);
+    this.stoveLight = new THREE.PointLight(0xff7b29, 0.85, 8.5, 1.4);
     this.stoveLight.position.set(9.5, 1.9, 1.0);
     this.scene.add(this.stoveLight);
+
+    this.themeAccentLight = new THREE.PointLight(0xff5400, 0, 12, 1.3);
+    this.themeAccentLight.position.set(6.5, 0.9, 4.0);
+    this.scene.add(this.themeAccentLight);
 
     this.scene.add(this.stage.root);
     this.scene.add(this.fx.root);
@@ -147,6 +159,8 @@ export class KitchenRenderer {
         this.chefs[ev.seat].triggerBumpDizzy();
       } else if (ev.type === 'portal_warp' && ev.seat !== undefined) {
         this.chefs[ev.seat].triggerTeleportPop();
+      } else if (ev.type === 'throw' && ev.seat !== undefined) {
+        this.chefs[ev.seat].triggerThrowFling();
       }
     }
     this.fx.ingestEvents(events);
@@ -164,6 +178,21 @@ export class KitchenRenderer {
         this.scene.background = new THREE.Color(pal.sky);
         this.scene.fog = new THREE.Fog(pal.sky, 25, 52);
         this.hemiLight.color.setHex(pal.ambient);
+        if (level.theme === 'volcano') {
+          this.themeAccentLight.color.setHex(0xff4500);
+          this.themeAccentLight.intensity = 4.2;
+        } else if (level.theme === 'portal') {
+          this.themeAccentLight.color.setHex(0x00d9ff);
+          this.themeAccentLight.intensity = 2.6;
+        } else if (level.theme === 'ice') {
+          this.themeAccentLight.color.setHex(0x90e0ef);
+          this.themeAccentLight.intensity = 1.8;
+        } else if (level.theme === 'nightmarket') {
+          this.themeAccentLight.color.setHex(0xffbe0b);
+          this.themeAccentLight.intensity = 2.2;
+        } else {
+          this.themeAccentLight.intensity = 0;
+        }
         this.stage.buildForLevel(level);
       }
     }

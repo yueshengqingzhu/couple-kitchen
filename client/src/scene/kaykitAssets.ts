@@ -99,6 +99,9 @@ const ACTIVE_PRELOAD_MODELS: readonly KayKitModelName[] = [
   'food_ingredient_steak_pieces',
   'table_round_A_decorated',
   'chair_A',
+  'ketchup',
+  'mustard',
+  'menu',
 ];
 
 class KayKitAssetRegistry {
