@@ -4,6 +4,7 @@ import { GameClient, parseRoomCodeFromSearch } from './net.js';
 import { InputController } from './input.js';
 import { SoundEngine, type BgmStyle } from './audio.js';
 import { KitchenRenderer } from './renderer.js';
+import { LocalChefPredictor } from './predictor.js';
 import { WorldMap3D } from './scene/worldMap3D.js';
 import { UIController } from './ui.js';
 
@@ -20,12 +21,14 @@ function bgmStyleForLevel(levelId: number): BgmStyle {
 
 const sound = new SoundEngine();
 const input = new InputController();
+const predictor = new LocalChefPredictor();
 const canvas = document.getElementById('game-canvas') as HTMLCanvasElement;
 const renderer = new KitchenRenderer(canvas);
 const worldMapCanvas = document.getElementById('world-map-canvas') as HTMLCanvasElement;
 
 let localReady = false;
 let lastHudRenderMs = 0;
+let lastFrameMs = 0;
 let lastPhase: string = 'home';
 let lastFinalTickSec = -1;
 let lastChopTickMs = 0;
@@ -62,6 +65,7 @@ const client = new GameClient({
     ui.renderRoom(room, seat);
     worldMap.setActive(room.phase === 'lobby');
     if (room.phase === 'lobby') {
+      predictor.reset();
       worldMap.syncSelection(room.levelId, ui.getStarsMap());
     } else {
       renderer.resize();
@@ -78,6 +82,7 @@ const client = new GameClient({
     ui.renderRoom(room, client.seat);
     worldMap.setActive(room.phase === 'lobby');
     if (room.phase === 'lobby') {
+      predictor.reset();
       worldMap.syncSelection(room.levelId, ui.getStarsMap());
     } else {
       renderer.resize();
@@ -228,6 +233,13 @@ const joystickZone = document.getElementById('joystick-zone')!;
 input.attachTouchZone(joystickZone);
 input.attachKeyboard();
 
+// Immediately send action taps (Interact / Dash / Throw / Switch / Emote) without waiting for the 33ms tick!
+input.setInstantActionHandler(() => {
+  if (client.room?.phase === 'playing') {
+    client.send({ type: 'input', input: input.pollInput() });
+  }
+});
+
 window.addEventListener('resize', () => {
   renderer.resize();
   worldMap.resize();
@@ -247,11 +259,18 @@ window.setInterval(() => {
 }, 33);
 
 function frame(nowMs: number): void {
+  const dt = lastFrameMs ? Math.min(0.05, (nowMs - lastFrameMs) / 1000) : 1 / 60;
+  lastFrameMs = nowMs;
+
   if (client.room && client.room.phase === 'lobby') {
     worldMap.render(nowMs);
   } else if (client.room && client.room.phase !== 'lobby') {
-    const snap = client.getInterpolatedSnapshot(nowMs);
-    if (snap) {
+    const rawSnap = client.getInterpolatedSnapshot(nowMs);
+    if (rawSnap) {
+      const snap =
+        client.room.phase === 'playing'
+          ? predictor.predict(rawSnap, client.seat, input.getMoveVector(), dt)
+          : rawSnap;
       renderer.render(snap, client.seat, input.getJoystickVisual(), nowMs);
     }
   }

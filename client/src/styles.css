@@ -433,12 +433,18 @@ button {
 }
 
 /* Lobby Screen */
+#screen-lobby {
+  overflow: hidden;
+  padding-bottom: 0;
+}
+
 .lobby-header {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: 8px;
   margin-bottom: 8px;
+  flex-shrink: 0;
 }
 
 .room-pill {
@@ -614,6 +620,9 @@ button {
   gap: 10px;
   flex: 1;
   min-height: 0;
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+  padding-bottom: 10px;
 }
 
 .players-row {
@@ -758,15 +767,16 @@ button {
 }
 
 .lobby-footer {
-  position: sticky;
-  bottom: 0;
+  flex-shrink: 0;
   z-index: 25;
   display: flex;
   flex-wrap: wrap;
   gap: 8px;
   justify-content: center;
-  padding: 8px 4px max(8px, env(safe-area-inset-bottom));
-  background: linear-gradient(180deg, rgba(255, 245, 225, 0), rgba(255, 245, 225, 0.96) 24%);
+  padding: 8px 4px max(10px, env(safe-area-inset-bottom));
+  margin: 0 -18px;
+  background: rgba(255, 246, 229, 0.96);
+  border-top: 2px solid rgba(125, 74, 43, 0.16);
 }
 
 .btn-muted {

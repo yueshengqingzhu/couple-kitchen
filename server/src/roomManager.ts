@@ -537,13 +537,20 @@ export class RoomManager {
             events,
             summary,
           });
-        } else if (events.length > 0 || room.snapshotCounter % 2 === 0) {
-          updates.push({
-            room,
-            roomStateChanged: false,
-            snapshot: room.simulation.getSnapshot(),
-            events,
-          });
+        } else {
+          const snap = room.simulation.getSnapshot();
+          const anyActive =
+            events.length > 0 ||
+            snap.chefs.some((c) => Math.abs(c.vx) + Math.abs(c.vy) > 0.05 || c.busyAction !== null) ||
+            snap.thrownItems.length > 0;
+          if (anyActive || room.snapshotCounter % 2 === 0) {
+            updates.push({
+              room,
+              roomStateChanged: false,
+              snapshot: snap,
+              events,
+            });
+          }
         }
         continue;
       }

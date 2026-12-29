@@ -25,8 +25,13 @@ export class InputController {
   private pendingDashThrow = false;
   private pendingSwitchChef = false;
   private pendingEmote: EmoteId | null = null;
+  private onInstantAction?: () => void;
 
   private cleanupFns: Array<() => void> = [];
+
+  setInstantActionHandler(fn: () => void): void {
+    this.onInstantAction = fn;
+  }
 
   private haptic(ms = 12): void {
     if (typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function') {
@@ -90,21 +95,25 @@ export class InputController {
   triggerInteract(): void {
     this.pendingInteract = true;
     this.haptic(12);
+    this.onInstantAction?.();
   }
 
   triggerDashThrow(): void {
     this.pendingDashThrow = true;
     this.haptic(18);
+    this.onInstantAction?.();
   }
 
   triggerSwitchChef(): void {
     this.pendingSwitchChef = true;
     this.haptic(10);
+    this.onInstantAction?.();
   }
 
   triggerEmote(id: EmoteId): void {
     this.pendingEmote = id;
     this.haptic(10);
+    this.onInstantAction?.();
   }
 
   handleKeyDown(code: string): void {
@@ -112,14 +121,31 @@ export class InputController {
     this.keysDown.add(code);
     if (isRepeat) return;
 
-    if (code === 'Space' || code === 'KeyJ') this.pendingInteract = true;
-    else if (code === 'ShiftLeft' || code === 'ShiftRight' || code === 'KeyK') this.pendingDashThrow = true;
-    else if (code === 'Tab') this.pendingSwitchChef = true;
-    else if (code === 'Digit1') this.pendingEmote = 1;
-    else if (code === 'Digit2') this.pendingEmote = 2;
-    else if (code === 'Digit3') this.pendingEmote = 3;
-    else if (code === 'Digit4') this.pendingEmote = 4;
-    else if (code === 'Digit5') this.pendingEmote = 5;
+    if (code === 'Space' || code === 'KeyJ') {
+      this.pendingInteract = true;
+      this.onInstantAction?.();
+    } else if (code === 'ShiftLeft' || code === 'ShiftRight' || code === 'KeyK') {
+      this.pendingDashThrow = true;
+      this.onInstantAction?.();
+    } else if (code === 'Tab') {
+      this.pendingSwitchChef = true;
+      this.onInstantAction?.();
+    } else if (code === 'Digit1') {
+      this.pendingEmote = 1;
+      this.onInstantAction?.();
+    } else if (code === 'Digit2') {
+      this.pendingEmote = 2;
+      this.onInstantAction?.();
+    } else if (code === 'Digit3') {
+      this.pendingEmote = 3;
+      this.onInstantAction?.();
+    } else if (code === 'Digit4') {
+      this.pendingEmote = 4;
+      this.onInstantAction?.();
+    } else if (code === 'Digit5') {
+      this.pendingEmote = 5;
+      this.onInstantAction?.();
+    }
   }
 
   handleKeyUp(code: string): void {
@@ -204,7 +230,7 @@ export class InputController {
     };
   }
 
-  pollInput(): PlayerInput {
+  getMoveVector(): { moveX: number; moveY: number } {
     let moveX = this.joyX;
     let moveY = this.joyY;
 
@@ -221,6 +247,11 @@ export class InputController {
         moveY = ky / len;
       }
     }
+    return { moveX, moveY };
+  }
+
+  pollInput(): PlayerInput {
+    const { moveX, moveY } = this.getMoveVector();
 
     const input: PlayerInput = {
       moveX,
