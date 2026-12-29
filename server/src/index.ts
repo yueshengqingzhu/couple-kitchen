@@ -87,6 +87,9 @@ const MIME_TYPES: Record<string, string> = {
   '.svg': 'image/svg+xml',
   '.png': 'image/png',
   '.ico': 'image/x-icon',
+  '.gltf': 'model/gltf+json',
+  '.glb': 'model/gltf-binary',
+  '.bin': 'application/octet-stream',
 };
 
 function getLanIps(): string[] {
@@ -164,7 +167,13 @@ export function createGameServer(opts: GameServerOptions = {}) {
         : path.join(staticDir, 'index.html');
 
     const ext = path.extname(safePath);
-    res.writeHead(200, { 'Content-Type': MIME_TYPES[ext] ?? 'application/octet-stream' });
+    const headers: Record<string, string> = {
+      'Content-Type': MIME_TYPES[ext] ?? 'application/octet-stream',
+    };
+    if (relPath.startsWith('/assets/kaykit/')) {
+      headers['Cache-Control'] = 'public, max-age=86400';
+    }
+    res.writeHead(200, headers);
     fs.createReadStream(safePath).pipe(res);
   });
 

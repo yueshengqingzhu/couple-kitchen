@@ -36,6 +36,12 @@ function parseGrid(rows: string[]): TileDef[] {
         tiles.push({ x, y, type: 'pass_counter' });
       } else if (ch === '~') {
         tiles.push({ x, y, type: 'river' });
+      } else if (ch === 'P') {
+        tiles.push({ x, y, type: 'pressure_plate', bridgeGroup: 1 });
+      } else if (ch === 'B') {
+        tiles.push({ x, y, type: 'bridge', bridgeGroup: 1 });
+      } else if (ch === 'M') {
+        tiles.push({ x, y, type: 'bridge', timedBridge: true });
       } else if (ch === 'C') {
         tiles.push({ x, y, type: 'chopping' });
       } else if (ch === 'S') {
@@ -126,7 +132,7 @@ export const LEVELS: readonly LevelDefinition[] = [
   {
     id: 2,
     name: '隔岸传菜摊',
-    subtitle: '河道分隔两岸 · 隔空抛菜进锅考验默契',
+    subtitle: '河道隔断 + 踩踏板机关桥 · 抛菜或踩桥配合',
     theme: 'river',
     width: 14,
     height: 8,
@@ -142,8 +148,8 @@ export const LEVELS: readonly LevelDefinition[] = [
       't.....~......O',
       'e.....=......R',
       '#.....~......#',
-      'r.....~......W',
-      '#.....=......T',
+      'r.....=......W',
+      '#....PBP.....T',
       '#.....~......#',
       '######~#######',
     ]),
@@ -230,7 +236,7 @@ export const LEVELS: readonly LevelDefinition[] = [
   {
     id: 5,
     name: '夜市大排档',
-    subtitle: '终极综合挑战 · 隔断抛菜 + 传送带 + 混合大单',
+    subtitle: '终极综合 · 定时机关桥 + 传送带 + 三大菜系大单',
     theme: 'nightmarket',
     width: 14,
     height: 8,
@@ -243,8 +249,8 @@ export const LEVELS: readonly LevelDefinition[] = [
     ],
     tiles: parseGrid([
       '#b#p#C~C#S#SS#',
-      't.....~......O',
-      'e.....=......R',
+      't.....=......O',
+      'e.....M......R',
       'r.....~>>>>..#',
       's............W',
       'n............T',

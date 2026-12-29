@@ -31,6 +31,7 @@ import {
   type Theme3DPalette,
 } from './materials.js';
 import { buildIngredient3D, buildItem3D, getItemSignature } from './foodModels.js';
+import { kayKitAssets, type KayKitModelName } from './kaykitAssets.js';
 
 const G_BODY_ROUND = new RoundedBoxGeometry(0.96, 0.78, 0.96, 3, 0.06);
 const G_TOP_ROUND = new RoundedBoxGeometry(1.0, 0.14, 1.0, 3, 0.045);
@@ -84,10 +85,26 @@ const BADGE_OK_TEX = makeBadgeTex('✓', '#2ec4b6');
 const BADGE_ADD_TEX = makeBadgeTex('+', '#ff9f1c');
 const BADGE_WARN_TEX = makeBadgeTex('!', '#e63946');
 
+interface BridgeVisual {
+  group: THREE.Group;
+  deckMat: THREE.MeshStandardMaterial;
+  lampMat: THREE.MeshStandardMaterial;
+  currentY: number;
+}
+
+interface PlateButtonVisual {
+  cap: THREE.Mesh;
+  mat: THREE.MeshStandardMaterial;
+}
+
 export class KitchenStage3D {
   readonly root = new THREE.Group();
   private tileSlots = new Map<string, TileVisualSlot>();
   private crateAnims = new Map<string, CrateAnim>();
+  private bridgeVisuals = new Map<string, BridgeVisual>();
+  private plateButtonVisuals = new Map<string, PlateButtonVisual>();
+  private customerGroup: THREE.Group | null = null;
+  private customerHappyTimer = 0;
   private conveyorTextures: THREE.CanvasTexture[] = [];
   private waterTexture: THREE.CanvasTexture | null = null;
   private servingTexture: THREE.CanvasTexture | null = null;
@@ -99,6 +116,7 @@ export class KitchenStage3D {
   private dynamicItemsGroup = new THREE.Group();
 
   levelId = -1;
+  private builtWithKayKit = false;
 
   constructor() {
     this.root.add(this.dynamicItemsGroup);
@@ -126,9 +144,18 @@ export class KitchenStage3D {
     this.root.add(this.targetFrame);
   }
 
+  needsKayKitRebuild(): boolean {
+    return kayKitAssets.ready && !this.builtWithKayKit;
+  }
+
+  triggerCustomerCelebrate(): void {
+    this.customerHappyTimer = 1.6;
+  }
+
   buildForLevel(level: LevelDefinition): void {
     this.clearStage();
     this.levelId = level.id;
+    this.builtWithKayKit = kayKitAssets.ready;
     const pal = THEME_PALETTES[level.theme];
 
     // Warm textured outer diorama hardwood floorboards / riverbank grass
@@ -245,6 +272,9 @@ export class KitchenStage3D {
     }
     this.tileSlots.clear();
     this.crateAnims.clear();
+    this.bridgeVisuals.clear();
+    this.plateButtonVisuals.clear();
+    this.customerGroup = null;
     this.conveyorTextures = [];
     this.waterTexture = null;
     this.servingTexture = null;
@@ -404,6 +434,103 @@ export class KitchenStage3D {
 
     if (tile.type === 'floor') return;
 
+    // Pressure Plate floor switch (glowing red -> green when stepped on!)
+    if (tile.type === 'pressure_plate') {
+      const bezel = new THREE.Mesh(
+        new RoundedBoxGeometry(0.84, 0.05, 0.84, 2, 0.02),
+        metalMat(0x495057, 0.35, 0.78)
+      );
+      bezel.position.set(cx, 0.025, cz);
+      this.root.add(bezel);
+
+      const capMat = new THREE.MeshStandardMaterial({
+        color: 0xe63946,
+        emissive: 0xd62828,
+        emissiveIntensity: 0.55,
+        roughness: 0.3,
+      });
+      const cap = new THREE.Mesh(new RoundedBoxGeometry(0.64, 0.09, 0.64, 2, 0.03), capMat);
+      cap.position.set(cx, 0.065, cz);
+      cap.castShadow = true;
+      cap.receiveShadow = true;
+      this.root.add(cap);
+      this.plateButtonVisuals.set(`${tile.x},${tile.y}`, { cap, mat: capMat });
+      return;
+    }
+
+    // Retractable wooden drawbridge over the river!
+    if (tile.type === 'bridge') {
+      // River water underneath
+      const waterMat = new THREE.MeshStandardMaterial({
+        map: this.waterTexture!,
+        roughness: 0.14,
+        metalness: 0.18,
+        transparent: true,
+        opacity: 0.92,
+      });
+      const water = new THREE.Mesh(G_BOX, waterMat);
+      water.scale.set(1.04, 0.16, 1.04);
+      water.position.set(cx, -0.04, cz);
+      this.root.add(water);
+
+      // Visible wooden river pilings so players spot the bridge slot even when retracted!
+      const pilingMat = clayMat(0x5c3419, { roughness: 0.72 });
+      for (const [px, pz] of [
+        [-0.42, -0.42],
+        [0.42, -0.42],
+        [-0.42, 0.42],
+        [0.42, 0.42],
+      ]) {
+        const post = new THREE.Mesh(G_CYL, pilingMat);
+        post.scale.set(0.065, 0.22, 0.065);
+        post.position.set(cx + px, 0.05, cz + pz);
+        post.castShadow = true;
+        this.root.add(post);
+      }
+
+      const bridgeGrp = new THREE.Group();
+      bridgeGrp.position.set(cx, -0.26, cz);
+      const deckMat = new THREE.MeshStandardMaterial({
+        color: 0xe3a857,
+        emissive: 0x000000,
+        emissiveIntensity: 0,
+        roughness: 0.48,
+      });
+
+      // 4 sculpted horizontal timber planks with visible gaps
+      for (const px of [-0.35, -0.115, 0.115, 0.35]) {
+        const plank = new THREE.Mesh(new RoundedBoxGeometry(0.2, 0.13, 0.92, 2, 0.025), deckMat);
+        plank.position.set(px, 0, 0);
+        plank.castShadow = true;
+        plank.receiveShadow = true;
+        bridgeGrp.add(plank);
+      }
+
+      // Cross-beams & side rails with glowing status lamps
+      const railMat = clayMat(0x6c3d1e, { roughness: 0.62 });
+      const lampMat = new THREE.MeshStandardMaterial({
+        color: 0x2ec4b6,
+        emissive: 0x2ec4b6,
+        emissiveIntensity: 0.9,
+        roughness: 0.25,
+      });
+      for (const rz of [-0.43, 0.43]) {
+        const rail = new THREE.Mesh(new RoundedBoxGeometry(0.98, 0.1, 0.08, 2, 0.02), railMat);
+        rail.position.set(0, 0.09, rz);
+        rail.castShadow = true;
+        bridgeGrp.add(rail);
+        for (const lx of [-0.4, 0.4]) {
+          const lamp = new THREE.Mesh(G_SPHERE, lampMat);
+          lamp.scale.setScalar(0.055);
+          lamp.position.set(lx, 0.16, rz);
+          bridgeGrp.add(lamp);
+        }
+      }
+      this.root.add(bridgeGrp);
+      this.bridgeVisuals.set(`${tile.x},${tile.y}`, { group: bridgeGrp, deckMat, lampMat, currentY: -0.26 });
+      return;
+    }
+
     if (tile.type === 'river') {
       const waterMat = new THREE.MeshStandardMaterial({
         map: this.waterTexture!,
@@ -473,11 +600,55 @@ export class KitchenStage3D {
                 ? crateMat
                 : cabinetMat;
 
-    const body = new THREE.Mesh(G_BODY_ROUND, bodyMat);
-    body.position.y = 0.39;
-    body.castShadow = true;
-    body.receiveShadow = true;
-    group.add(body);
+    // Determine inward-facing yaw so KayKit cabinet doors, ovens & sinks face cleanly into the kitchen!
+    const inwardYaw =
+      tile.y === 0
+        ? 0
+        : tile.y === level.height - 1
+          ? Math.PI
+          : tile.x === 0
+            ? Math.PI / 2
+            : tile.x === level.width - 1
+              ? -Math.PI / 2
+              : 0;
+
+    // Use real KayKit CC0 3D sculpted furniture when loaded!
+    const useKayKitFurniture =
+      kayKitAssets.ready &&
+      (tile.type === 'counter' ||
+        tile.type === 'chopping' ||
+        tile.type === 'stove' ||
+        tile.type === 'sink');
+
+    if (useKayKitFurniture) {
+      let modelName: KayKitModelName = 'kitchencounter_straight_A';
+      if (tile.type === 'stove') {
+        modelName = 'stove_single';
+      } else if (tile.type === 'sink') {
+        modelName = 'kitchencounter_sink';
+      } else if (tile.type === 'counter') {
+        const isCorner =
+          (tile.x === 0 || tile.x === level.width - 1) && (tile.y === 0 || tile.y === level.height - 1);
+        modelName = isCorner
+          ? 'kitchencounter_straight_A_decorated'
+          : (tile.x + tile.y) % 3 === 0
+            ? 'kitchencounter_straight_B'
+            : 'kitchencounter_straight_A';
+      }
+      const kk = kayKitAssets.clone(modelName);
+      if (kk) {
+        // KayKit counters span [-1, +1] (2 units wide) and height 1.0 -> scale (0.5, 0.9, 0.5) fits 1x1 tile at y=0.90!
+        kk.scale.set(0.5, 0.9, 0.5);
+        kk.rotation.y = inwardYaw;
+        group.add(kk);
+      }
+    } else {
+      const body = new THREE.Mesh(G_BODY_ROUND, bodyMat);
+      body.position.y = 0.39;
+      body.castShadow = true;
+      body.receiveShadow = true;
+      group.add(body);
+    }
 
     let burnerFlames: THREE.Group | undefined;
 
@@ -589,60 +760,58 @@ export class KitchenStage3D {
               ? glossyMat(0x88d4b8, 0.28)
               : butcherTopMat;
 
-      const top = new THREE.Mesh(G_TOP_ROUND, topMat);
-      top.position.y = 0.84;
-      top.castShadow = true;
-      top.receiveShadow = true;
-      group.add(top);
+      if (!useKayKitFurniture) {
+        const top = new THREE.Mesh(G_TOP_ROUND, topMat);
+        top.position.y = 0.84;
+        top.castShadow = true;
+        top.receiveShadow = true;
+        group.add(top);
+      }
 
       if (tile.type === 'chopping') {
-        // Painted maple butcher block with juice groove, knife score marks & forged steel knife!
-        const board = new THREE.Mesh(G_BOARD_ROUND, chopBoardMat);
-        board.position.set(0, 0.94, 0.04);
-        board.castShadow = true;
-        board.receiveShadow = true;
-        group.add(board);
-
-        const blade = new THREE.Mesh(G_BOX, metalMat(0xf1f5f9, 0.14, 0.92));
-        blade.scale.set(0.095, 0.022, 0.38);
-        blade.position.set(0.24, 1.0, -0.02);
-        blade.rotation.y = 0.28;
-        blade.castShadow = true;
-        const kHandle = new THREE.Mesh(G_BOX, clayMat(0x2b1d14, { roughness: 0.6 }));
-        kHandle.scale.set(0.06, 0.04, 0.16);
-        kHandle.position.set(0.3, 1.0, 0.21);
-        kHandle.rotation.y = 0.28;
-        group.add(blade, kHandle);
+        const kkBoard = kayKitAssets.clone('cuttingboard');
+        const kkKnife = kayKitAssets.clone('knife');
+        if (kkBoard) {
+          kkBoard.scale.setScalar(0.52);
+          kkBoard.position.set(0, 0.905, 0.04);
+          group.add(kkBoard);
+          if (kkKnife) {
+            kkKnife.scale.setScalar(0.5);
+            kkKnife.position.set(0.22, 0.98, 0.05);
+            kkKnife.rotation.y = 0.4;
+            group.add(kkKnife);
+          }
+        } else {
+          // Fallback painted maple butcher block
+          const board = new THREE.Mesh(G_BOARD_ROUND, chopBoardMat);
+          board.position.set(0, 0.94, 0.04);
+          board.castShadow = true;
+          board.receiveShadow = true;
+          group.add(board);
+        }
       } else if (tile.type === 'plate_return') {
         const tray = new THREE.Mesh(G_BOARD_ROUND, glossyMat(0x2ec4b6, 0.28));
         tray.scale.set(0.9, 0.48, 0.9);
         tray.position.y = 0.92;
         group.add(tray);
       } else if (tile.type === 'stove') {
-        // Brushed stainless steel Range Hood (exhaust chimney) mounted above back-row stoves!
+        // Real KayKit Extractor Hood above back-row stoves!
         if (tile.y === 0) {
-          const hood = new THREE.Mesh(
-            new RoundedBoxGeometry(0.94, 0.28, 0.56, 2, 0.04),
-            metalMat(0xcbd5e1, 0.24, 0.86)
-          );
-          hood.position.set(0, 2.02, -0.22);
-          hood.castShadow = true;
-          const chimney = new THREE.Mesh(G_BOX, metalMat(0x94a3b8, 0.26, 0.85));
-          chimney.scale.set(0.36, 0.56, 0.32);
-          chimney.position.set(0, 2.38, -0.3);
-          group.add(hood, chimney);
+          const kkHood = kayKitAssets.clone('extractorhood');
+          if (kkHood) {
+            kkHood.scale.setScalar(0.5);
+            kkHood.position.set(0, 1.55, -0.08);
+            group.add(kkHood);
+          } else {
+            const hood = new THREE.Mesh(
+              new RoundedBoxGeometry(0.94, 0.28, 0.56, 2, 0.04),
+              metalMat(0xcbd5e1, 0.24, 0.86)
+            );
+            hood.position.set(0, 2.02, -0.22);
+            hood.castShadow = true;
+            group.add(hood);
+          }
         }
-
-        const splash = new THREE.Mesh(G_BOX, metalMat(0x9aa5b1, 0.25, 0.82));
-        splash.scale.set(0.94, 0.26, 0.08);
-        splash.position.set(0, 1.0, -0.44);
-        group.add(splash);
-
-        const grate = new THREE.Mesh(G_TORUS, metalMat(0x181a24, 0.42, 0.72));
-        grate.rotation.x = Math.PI / 2;
-        grate.scale.set(0.31, 0.31, 0.14);
-        grate.position.y = 0.92;
-        group.add(grate);
 
         burnerFlames = new THREE.Group();
         burnerFlames.position.y = 0.93;
@@ -658,38 +827,31 @@ export class KitchenStage3D {
         burnerFlames.visible = false;
         group.add(burnerFlames);
 
-        for (const [idx, kx] of [-0.26, 0, 0.26].entries()) {
-          const knob = new THREE.Mesh(
-            G_CYL,
-            idx === 1 ? glossyMat(0xe63946, 0.22) : metalMat(0xe2e8f0, 0.2, 0.85)
-          );
-          knob.rotation.x = Math.PI / 2;
-          knob.scale.set(0.06, 0.07, 0.06);
-          knob.position.set(kx, 0.64, 0.49);
-          group.add(knob);
+        if (!useKayKitFurniture) {
+          for (const [idx, kx] of [-0.26, 0, 0.26].entries()) {
+            const knob = new THREE.Mesh(
+              G_CYL,
+              idx === 1 ? glossyMat(0xe63946, 0.22) : metalMat(0xe2e8f0, 0.2, 0.85)
+            );
+            knob.rotation.x = Math.PI / 2;
+            knob.scale.set(0.06, 0.07, 0.06);
+            knob.position.set(kx, 0.64, 0.49);
+            group.add(knob);
+          }
         }
       } else if (tile.type === 'sink') {
-        const rim = new THREE.Mesh(
-          new RoundedBoxGeometry(0.84, 0.06, 0.76, 2, 0.02),
-          metalMat(0xdbe2ea, 0.2, 0.88)
-        );
-        rim.position.set(0, 0.91, 0.04);
-        group.add(rim);
-
+        if (!useKayKitFurniture) {
+          const rim = new THREE.Mesh(
+            new RoundedBoxGeometry(0.84, 0.06, 0.76, 2, 0.02),
+            metalMat(0xdbe2ea, 0.2, 0.88)
+          );
+          rim.position.set(0, 0.91, 0.04);
+          group.add(rim);
+        }
         const water = new THREE.Mesh(G_BOX, glossyMat(0x48cae4, 0.08));
-        water.scale.set(0.7, 0.04, 0.62);
-        water.position.set(0, 0.925, 0.04);
+        water.scale.set(0.56, 0.04, 0.5);
+        water.position.set(0, 0.89, 0.02);
         group.add(water);
-
-        const chrome = metalMat(0xf1f5f9, 0.14, 0.92);
-        const pipe = new THREE.Mesh(G_CYL, chrome);
-        pipe.scale.set(0.045, 0.32, 0.045);
-        pipe.position.set(0, 1.07, -0.32);
-        const arch = new THREE.Mesh(G_TORUS, chrome);
-        arch.rotation.y = Math.PI / 2;
-        arch.scale.set(0.11, 0.11, 0.16);
-        arch.position.set(0, 1.22, -0.22);
-        group.add(pipe, arch);
       } else if (tile.type === 'trash') {
         const rim = new THREE.Mesh(
           new RoundedBoxGeometry(0.82, 0.07, 0.82, 2, 0.02),
@@ -701,10 +863,12 @@ export class KitchenStage3D {
         hole.position.y = 0.93;
         group.add(rim, hole);
       } else if (tile.type === 'counter') {
-        const knob = new THREE.Mesh(G_SPHERE, metalMat(0xffd166, 0.2, 0.82));
-        knob.scale.set(0.068, 0.048, 0.058);
-        knob.position.set(0, 0.54, 0.495);
-        group.add(knob);
+        if (!useKayKitFurniture) {
+          const knob = new THREE.Mesh(G_SPHERE, metalMat(0xffd166, 0.2, 0.82));
+          knob.scale.set(0.068, 0.048, 0.058);
+          knob.position.set(0, 0.54, 0.495);
+          group.add(knob);
+        }
 
         // Lived-in kitchen dish towels draped over the front lip of select bottom counters!
         if (tile.y === level.height - 1 && (tile.x === 2 || tile.x === 9)) {
@@ -712,12 +876,12 @@ export class KitchenStage3D {
             new RoundedBoxGeometry(0.46, 0.34, 0.06, 2, 0.02),
             awningMat
           );
-          towel.position.set(0, 0.68, 0.5);
+          towel.position.set(0, 0.68, 0.52);
           towel.castShadow = true;
           group.add(towel);
         }
 
-        // Cute tiny spice canister / basil pot tucked cleanly on non-walkable outer corners!
+        // Cute herb pot tucked cleanly on non-walkable outer corners!
         if (
           (tile.x === 0 && tile.y === 0) ||
           (tile.x === level.width - 1 && tile.y === 0) ||
@@ -771,6 +935,25 @@ export class KitchenStage3D {
   }
 
   private buildDiningTable(x: number, z: number, checkered: boolean): void {
+    const kkTable = kayKitAssets.clone('table_round_A_decorated');
+    if (kkTable) {
+      const g = new THREE.Group();
+      g.position.set(x, -0.22, z);
+      kkTable.scale.setScalar(0.62);
+      g.add(kkTable);
+      for (const [cx, ry] of [[-1.0, Math.PI / 2], [1.0, -Math.PI / 2]] as const) {
+        const ch = kayKitAssets.clone('chair_A');
+        if (ch) {
+          ch.scale.setScalar(0.62);
+          ch.position.set(cx, 0, 0);
+          ch.rotation.y = ry;
+          g.add(ch);
+        }
+      }
+      this.root.add(g);
+      return;
+    }
+
     const g = new THREE.Group();
     g.position.set(x, -0.22, z);
 
@@ -894,6 +1077,40 @@ export class KitchenStage3D {
     this.buildPottedPlant(w + 1.45, 1.4);
     this.buildPottedPlant(w + 1.45, h - 1.2);
 
+    // Real KayKit Fridge & Wall Decor flanking the kitchen back corners!
+    const kkFridge = kayKitAssets.clone('fridge_A_decorated');
+    if (kkFridge) {
+      kkFridge.scale.setScalar(0.55);
+      kkFridge.position.set(-1.35, -0.22, 0.1);
+      kkFridge.rotation.y = 0.25;
+      this.root.add(kkFridge);
+    }
+
+    // Animated Cute 3D Diner Customer seated right beside the Serving Window!
+    const cust = new THREE.Group();
+    cust.position.set(w + 1.55, 0.0, 2.2);
+    const body = new THREE.Mesh(G_CYL, clayMat(0xff9f68, { roughness: 0.55 }));
+    body.scale.set(0.28, 0.45, 0.28);
+    body.position.y = 0.36;
+    body.castShadow = true;
+    const head = new THREE.Mesh(G_SPHERE, clayMat(0xffe1c6, { roughness: 0.48 }));
+    head.scale.setScalar(0.32);
+    head.position.y = 0.85;
+    head.castShadow = true;
+    const beret = new THREE.Mesh(G_SPHERE, glossyMat(0xe63946, 0.3));
+    beret.scale.set(0.34, 0.14, 0.34);
+    beret.position.set(0.03, 1.12, 0);
+    beret.rotation.z = -0.18;
+    for (const side of [-1, 1]) {
+      const eye = new THREE.Mesh(G_SPHERE, glossyMat(0x231917, 0.1));
+      eye.scale.setScalar(0.045);
+      eye.position.set(-0.27, 0.88, side * 0.1);
+      cust.add(eye);
+    }
+    cust.add(body, head, beret);
+    this.root.add(cust);
+    this.customerGroup = cust;
+
     if (level.theme === 'burger' || level.theme === 'hotpot' || level.theme === 'sushi') {
       this.buildDiningTable(-2.7, h / 2, level.theme === 'burger');
       this.buildDiningTable(w + 2.7, h / 2, level.theme === 'burger');
@@ -968,6 +1185,52 @@ export class KitchenStage3D {
     for (let i = 0; i < this.lilypads.length; i++) {
       this.lilypads[i].position.y = 0.075 + Math.sin(nowSec * 2.5 + i * 1.8) * 0.015;
       this.lilypads[i].rotation.y = Math.sin(nowSec * 0.8 + i) * 0.25;
+    }
+
+    // Animate 3D seated customer (claps/jumps happily on delivery, taps impatiently when order < 25%!)
+    if (this.customerGroup) {
+      const anyUrgent = snapshot.orders.some((o) => o.timeRemaining / o.maxTime <= 0.25);
+      if (this.customerHappyTimer > 0) {
+        this.customerHappyTimer = Math.max(0, this.customerHappyTimer - dt);
+        this.customerGroup.position.y = Math.abs(Math.sin(nowSec * 14)) * 0.32;
+        this.customerGroup.rotation.z = Math.sin(nowSec * 14) * 0.14;
+      } else if (anyUrgent) {
+        this.customerGroup.position.y = 0;
+        this.customerGroup.rotation.z = Math.sin(nowSec * 22) * 0.12;
+      } else {
+        this.customerGroup.position.y = Math.sin(nowSec * 2.6) * 0.03;
+        this.customerGroup.rotation.z = 0;
+      }
+    }
+
+    // Animate pressure plates & retractable bridges!
+    for (const tile of snapshot.tiles) {
+      const k = `${tile.x},${tile.y}`;
+      const btn = this.plateButtonVisuals.get(k);
+      if (btn) {
+        const pressed = Boolean(tile.platePressed);
+        btn.cap.position.y = pressed ? 0.032 : 0.072;
+        btn.mat.color.setHex(pressed ? 0x2ec4b6 : 0xe63946);
+        btn.mat.emissive.setHex(pressed ? 0x2ec4b6 : 0xd62828);
+      }
+      const br = this.bridgeVisuals.get(k);
+      if (br) {
+        const targetY = tile.bridgeOpen ? 0.045 : -0.26;
+        br.currentY += (targetY - br.currentY) * Math.min(1, dt * 11);
+        br.group.position.y = br.currentY;
+        if (tile.bridgeWarning && Math.sin(nowSec * 18) > 0) {
+          br.deckMat.emissive.setHex(0xff9f1c);
+          br.deckMat.emissiveIntensity = 0.85;
+          br.lampMat.color.setHex(0xff9f1c);
+          br.lampMat.emissive.setHex(0xff9f1c);
+        } else {
+          br.deckMat.emissive.setHex(0x000000);
+          br.deckMat.emissiveIntensity = 0;
+          const lampCol = tile.bridgeOpen ? 0x2ec4b6 : 0xe63946;
+          br.lampMat.color.setHex(lampCol);
+          br.lampMat.emissive.setHex(lampCol);
+        }
+      }
     }
 
     for (const anim of this.crateAnims.values()) {

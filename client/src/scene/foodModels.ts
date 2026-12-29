@@ -8,6 +8,15 @@ import {
   type PlateItem,
 } from '@couple-kitchen/shared';
 import { clayMat, glossyMat, metalMat } from './materials.js';
+import { kayKitAssets, type KayKitModelName } from './kaykitAssets.js';
+
+function tryKayKit(name: KayKitModelName, scale = 0.65, yOffset = 0): THREE.Group | null {
+  const m = kayKitAssets.clone(name);
+  if (!m) return null;
+  m.scale.setScalar(scale);
+  m.position.y = yOffset;
+  return m;
+}
 
 function addMesh(
   parent: THREE.Object3D,
@@ -36,6 +45,32 @@ const G_CAPSULE = new THREE.CapsuleGeometry(0.5, 0.9, 6, 12);
 
 export function buildIngredient3D(type: IngredientType, state: 'raw' | 'chopped' | 'cooked' | 'burnt'): THREE.Group {
   const g = new THREE.Group();
+
+  // Prefer professionally sculpted KayKit CC0 3D models where available!
+  let kkName: KayKitModelName | null = null;
+  if (type === 'bun') kkName = 'food_ingredient_bun';
+  else if (type === 'patty') {
+    kkName =
+      state === 'burnt'
+        ? 'food_ingredient_burger_trash'
+        : state === 'cooked'
+          ? 'food_ingredient_burger_cooked'
+          : 'food_ingredient_burger_uncooked';
+  } else if (type === 'lettuce') {
+    kkName = state === 'chopped' ? 'food_ingredient_lettuce_chopped' : 'food_ingredient_lettuce';
+  } else if (type === 'tomato') {
+    kkName = state === 'chopped' ? 'food_ingredient_tomato_slices' : 'food_ingredient_tomato';
+  } else if (type === 'beef') {
+    kkName = state === 'chopped' ? 'food_ingredient_steak_pieces' : 'food_ingredient_steak';
+  }
+
+  if (kkName) {
+    const kk = tryKayKit(kkName, state === 'chopped' ? 0.6 : 0.65, 0.01);
+    if (kk) {
+      g.add(kk);
+      return g;
+    }
+  }
 
   if (state === 'chopped') {
     const pieces: Array<[number, number, number, number]> = [
@@ -167,7 +202,43 @@ function buildPlateDishVisual(contents: DishComponent[]): THREE.Group {
   const g = new THREE.Group();
   const has = (c: DishComponent) => contents.includes(c);
 
-  // Gourmet Layered Burger
+  // Use sculpted KayKit complete burger / stew models for finished classic dishes!
+  if (has('bun') && has('patty_cooked')) {
+    const isGarden = has('lettuce_chopped') && has('tomato_chopped');
+    const kk = tryKayKit(isGarden ? 'food_burger' : 'food_vegetableburger', 0.68, 0.05);
+    if (kk) {
+      g.add(kk);
+      if (isGarden) {
+        // Cute couple heart flag toothpick on top of the sculpted KayKit burger!
+        addMesh(g, G_CYL, clayMat(0xe6ccb2), [0.02, 0.56, 0], [0, 0, -0.1], [0.012, 0.16, 0.012]);
+        addMesh(g, G_BOX, glossyMat(0xff4d6d, 0.22), [0.075, 0.61, 0], [0, 0, -0.06], [0.1, 0.07, 0.018]);
+      }
+      return g;
+    }
+  }
+
+  if (has('tomato_egg_soup') || has('tomato_beef_hotpot') || has('mushroom_shrimp_hotpot') || has('deluxe_hotpot')) {
+    const kk = tryKayKit('stew_bowl', 0.62, 0.04);
+    if (kk) {
+      g.add(kk);
+      // Tint broth top accent so players instantly tell soup vs tomato-beef vs mushroom vs deluxe!
+      const brothCol = has('tomato_egg_soup')
+        ? 0xff6b35
+        : has('mushroom_shrimp_hotpot')
+          ? 0xe9c46a
+          : 0xc1121f;
+      addMesh(g, G_CYL, glossyMat(brothCol, 0.14), [0, 0.23, 0], [0, 0, 0], [0.22, 0.02, 0.22]);
+      if (has('deluxe_hotpot') || has('mushroom_shrimp_hotpot')) {
+        addMesh(g, G_SPHERE, glossyMat(0xff8fab, 0.2), [0.07, 0.25, 0.06], [0, 0, 0], [0.07, 0.05, 0.07]);
+      }
+      if (has('tomato_egg_soup')) {
+        addMesh(g, G_SPHERE, glossyMat(0xffe66d, 0.2), [-0.05, 0.25, 0.02], [0, 0, 0], [0.09, 0.03, 0.06]);
+      }
+      return g;
+    }
+  }
+
+  // Gourmet Layered Burger (fallback / partial burger assembly)
   if (has('bun') || has('patty_cooked') || has('lettuce_chopped')) {
     let y = 0.06;
     if (has('bun')) {
@@ -299,6 +370,15 @@ export function buildPlate3D(plate: PlateItem): THREE.Group {
   plateShadow.position.y = 0.005;
   g.add(plateShadow);
 
+  const kkPlate = tryKayKit(plate.dirty ? 'plate_dirty' : 'plate', 0.72, 0.01);
+  if (kkPlate) {
+    g.add(kkPlate);
+    if (!plate.dirty && plate.contents.length > 0) {
+      g.add(buildPlateDishVisual(plate.contents));
+    }
+    return g;
+  }
+
   const baseMat = plate.dirty ? clayMat(0xcbb69b, { roughness: 0.78 }) : glossyMat(0xffffff, 0.14);
   const rimMat = plate.dirty ? clayMat(0x9c8262, { roughness: 0.72 }) : glossyMat(0xe9ecef, 0.18);
 
@@ -318,7 +398,15 @@ export function buildPlate3D(plate: PlateItem): THREE.Group {
 export function buildCookware3D(cw: CookwareItem): THREE.Group {
   const g = new THREE.Group();
 
-  if (cw.cookwareType === 'pan') {
+  const kkModel =
+    cw.cookwareType === 'pan'
+      ? tryKayKit('pan_A', 0.68, 0.02)
+      : tryKayKit(cw.state === 'cooked' ? 'pot_A_stew' : 'pot_A', 0.65, 0.02);
+
+  if (kkModel) {
+    if (cw.cookwareType === 'pan') kkModel.rotation.y = Math.PI / 2;
+    g.add(kkModel);
+  } else if (cw.cookwareType === 'pan') {
     const iron = metalMat(0x2d3142, 0.36, 0.65);
     const rim = metalMat(0x6c757d, 0.25, 0.82);
     const handle = clayMat(0x5c3a21, { roughness: 0.62 });

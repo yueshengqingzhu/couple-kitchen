@@ -59,6 +59,8 @@ const THROW_MAX_DIST = 3.5;
 const CONVEYOR_INTERVAL = 1.4;
 const EMOTE_DURATION = 2.5;
 const FLOOR_PICKUP_RADIUS = 1.1;
+const TIMED_BRIDGE_CYCLE = 16.0;
+const TIMED_BRIDGE_WARN = 3.0;
 
 const DIR_DELTA: Record<Direction, { dx: number; dy: number }> = {
   up: { dx: 0, dy: -1 },
@@ -140,6 +142,7 @@ export class KitchenSimulation {
   private orders: Order[] = [];
   private orderSpawnTimer = 10;
   private conveyorTimer = 0;
+  private bridgeClock = 0;
   private pendingSoloSwitch = false;
   private dirtyReturnQueue: Array<{ readyIn: number; plateId: string }> = [];
 
@@ -163,6 +166,9 @@ export class KitchenSimulation {
       onFire: false,
       fireSpreadTimer: 0,
       extinguishProgress: 0,
+      bridgeOpen: t.type === 'bridge' ? Boolean(t.timedBridge) : undefined,
+      bridgeWarning: false,
+      platePressed: false,
     }));
 
     this.tileGrid = Array.from({ length: level.height }, () =>
@@ -307,6 +313,9 @@ export class KitchenSimulation {
     }
     this.resolveChefCollisions(events);
 
+    // Update pressure plates & timed moving bridges (and splash-rescue any chef caught on a retracting bridge!)
+    this.stepBridges(dt, events);
+
     this.refreshChefTargets();
 
     // Process edge-triggered interact sequentially (prevents race duplication!)
@@ -436,7 +445,95 @@ export class KitchenSimulation {
 
   private isTileWalkable(tx: number, ty: number): boolean {
     const tile = this.getTile(tx, ty);
-    return tile?.type === 'floor';
+    if (!tile) return false;
+    if (tile.type === 'floor' || tile.type === 'pressure_plate') return true;
+    if (tile.type === 'bridge') return Boolean(tile.bridgeOpen);
+    return false;
+  }
+
+  private stepBridges(dt: number, events: GameEvent[]): void {
+    this.bridgeClock += dt;
+
+    // Evaluate pressure plates
+    const activeGroups = new Set<number>();
+    for (const tile of this.tiles) {
+      if (tile.type !== 'pressure_plate') continue;
+      const pressed = this.chefs.some(
+        (c) => Math.hypot(c.x - (tile.x + 0.5), c.y - (tile.y + 0.5)) < 0.56
+      );
+      tile.platePressed = pressed;
+      if (pressed && tile.bridgeGroup !== undefined) {
+        activeGroups.add(tile.bridgeGroup);
+      }
+    }
+
+    // Evaluate bridge open / warning states
+    const phaseInCycle = this.bridgeClock % TIMED_BRIDGE_CYCLE;
+    const timedPeriodIndex = Math.floor(this.bridgeClock / TIMED_BRIDGE_CYCLE);
+    const timedOpen = timedPeriodIndex % 2 === 0;
+    const timedWarn = TIMED_BRIDGE_CYCLE - phaseInCycle <= TIMED_BRIDGE_WARN;
+
+    for (const tile of this.tiles) {
+      if (tile.type !== 'bridge') continue;
+      const prevOpen = Boolean(tile.bridgeOpen);
+      if (tile.timedBridge) {
+        tile.bridgeOpen = timedOpen;
+        tile.bridgeWarning = timedWarn;
+      } else if (tile.bridgeGroup !== undefined) {
+        tile.bridgeOpen = activeGroups.has(tile.bridgeGroup);
+        tile.bridgeWarning = false;
+      }
+
+      if (!prevOpen && tile.bridgeOpen) {
+        events.push({ type: 'bridge_open', x: tile.x + 0.5, y: tile.y + 0.5 });
+      }
+
+      // If bridge just closed while a chef is standing on it -> hilarious splash rescue back to nearest bank!
+      if (prevOpen && !tile.bridgeOpen) {
+        for (const chef of this.chefs) {
+          if (Math.floor(chef.x) === tile.x && Math.floor(chef.y) === tile.y) {
+            const safe = this.findNearestFloorOnly(chef.x, chef.y, chef.seat);
+            chef.x = safe.x;
+            chef.y = safe.y;
+            chef.vx = 0;
+            chef.vy = 0;
+            chef.dashTimer = 0;
+            events.push({
+              type: 'bridge_drop',
+              x: tile.x + 0.5,
+              y: tile.y + 0.5,
+              seat: chef.seat,
+              text: '掉河里啦!',
+            });
+          }
+        }
+      }
+    }
+  }
+
+  private findNearestFloorOnly(x: number, y: number, seat: 0 | 1): { x: number; y: number } {
+    const tx = Math.floor(x);
+    const ty = Math.floor(y);
+    let best: { x: number; y: number } | null = null;
+    let bestDist = Infinity;
+    for (let radius = 1; radius <= 3; radius++) {
+      for (let dy = -radius; dy <= radius; dy++) {
+        for (let dx = -radius; dx <= radius; dx++) {
+          const t = this.getTile(tx + dx, ty + dy);
+          if (!t || t.type !== 'floor') continue;
+          const cx = t.x + 0.5;
+          const cy = t.y + 0.5;
+          const d = Math.hypot(cx - x, cy - y);
+          if (d < bestDist) {
+            bestDist = d;
+            best = { x: cx, y: cy };
+          }
+        }
+      }
+      if (best) return best;
+    }
+    const sp = this.level.spawns[seat];
+    return { x: sp.x + 0.5, y: sp.y + 0.5 };
   }
 
   private collidesSolid(x: number, y: number): boolean {
@@ -537,7 +634,15 @@ export class KitchenSimulation {
       for (let dx = -1; dx <= 1; dx++) {
         if (dx === 0 && dy === 0) continue;
         const tile = this.getTile(cx + dx, cy + dy);
-        if (!tile || tile.type === 'floor' || tile.type === 'wall' || tile.type === 'river') continue;
+        if (
+          !tile ||
+          tile.type === 'floor' ||
+          tile.type === 'wall' ||
+          tile.type === 'river' ||
+          tile.type === 'pressure_plate' ||
+          tile.type === 'bridge'
+        )
+          continue;
 
         const tx = tile.x + 0.5;
         const ty = tile.y + 0.5;
@@ -1225,7 +1330,7 @@ export class KitchenSimulation {
       return;
     }
 
-    if (tile.type === 'river') {
+    if (tile.type === 'river' || (tile.type === 'bridge' && !tile.bridgeOpen)) {
       events.push({ type: 'splash', x: tile.x + 0.5, y: tile.y + 0.5, seat: th.throwerSeat });
       return;
     }

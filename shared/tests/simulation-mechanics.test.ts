@@ -245,4 +245,50 @@ describe('KitchenSimulation throwing, floor items, conveyors, emotes, solo & tit
     expect(playful.players[0].badge.title).toBe('人体路障');
     expect(playful.players[1].badge.title).toBe('神级投手');
   });
+
+  it('activates pressure-plate drawbridge in Level 2 and splashes chef safely back to bank if partner steps off', () => {
+    const sim = new KitchenSimulation(getLevelById(2)!, [PLAYERS[0], PLAYERS[1]], { rngSeed: 1 });
+    const snap0 = sim.getSnapshot();
+    const plateTile = snap0.tiles.find((t) => t.type === 'pressure_plate');
+    const bridgeTile = snap0.tiles.find((t) => t.type === 'bridge');
+    expect(plateTile).toBeDefined();
+    expect(bridgeTile).toBeDefined();
+    expect(bridgeTile?.bridgeOpen).toBe(false);
+
+    // Chef 0 steps onto the pressure plate -> bridge opens!
+    sim.debugSetChefPosition(0, plateTile!.x + 0.5, plateTile!.y + 0.5, 1, 0);
+    sim.step(1 / 30);
+    expect(sim.getSnapshot().tiles.find((t) => t.x === bridgeTile!.x && t.y === bridgeTile!.y)?.bridgeOpen).toBe(true);
+
+    // Chef 1 can now walk onto the open bridge!
+    sim.debugSetChefPosition(1, bridgeTile!.x + 0.5, bridgeTile!.y + 0.5, -1, 0);
+    sim.step(1 / 30);
+
+    // Chef 0 steps off the pressure plate -> bridge closes and Chef 1 splashes safely back to nearest bank!
+    sim.debugSetChefPosition(0, 2.5, 2.5, 1, 0);
+    const ev = sim.step(1 / 30);
+    expect(ev.some((e) => e.type === 'bridge_drop')).toBe(true);
+    const snapAfter = sim.getSnapshot();
+    expect(snapAfter.tiles.find((t) => t.x === bridgeTile!.x && t.y === bridgeTile!.y)?.bridgeOpen).toBe(false);
+    // Chef 1 is safely back on a walkable floor tile (not trapped on the closed bridge!)
+    const c1Tile = snapAfter.tiles.find(
+      (t) => t.x === Math.floor(snapAfter.chefs[1].x) && t.y === Math.floor(snapAfter.chefs[1].y)
+    );
+    expect(c1Tile?.type).toBe('floor');
+  });
+
+  it('cycles timed moving bridge on Level 5 with warning state', () => {
+    const sim = new KitchenSimulation(getLevelById(5)!, [PLAYERS[0], PLAYERS[1]], { rngSeed: 1 });
+    const timedBridge = sim.getSnapshot().tiles.find((t) => t.type === 'bridge' && t.timedBridge);
+    expect(timedBridge).toBeDefined();
+    const initialOpen = timedBridge!.bridgeOpen;
+    // Advance 14s -> warning triggers before 16s toggle
+    stepSeconds(sim, 14.2);
+    const warnTile = sim.getSnapshot().tiles.find((t) => t.x === timedBridge!.x && t.y === timedBridge!.y)!;
+    expect(warnTile.bridgeWarning).toBe(true);
+    // Advance past 16s -> bridge toggles state!
+    stepSeconds(sim, 2.5);
+    const toggledTile = sim.getSnapshot().tiles.find((t) => t.x === timedBridge!.x && t.y === timedBridge!.y)!;
+    expect(toggledTile.bridgeOpen).toBe(!initialOpen);
+  });
 });

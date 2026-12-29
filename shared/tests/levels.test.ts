@@ -66,7 +66,7 @@ describe('5 kitchen levels', () => {
     for (const lvl of LEVELS) {
       const floorMap = new Map<string, boolean>();
       for (const t of lvl.tiles) {
-        if (t.type === 'floor') floorMap.set(`${t.x},${t.y}`, true);
+        if (t.type === 'floor' || t.type === 'pressure_plate') floorMap.set(`${t.x},${t.y}`, true);
       }
       const visited = new Set<string>();
       const queue = lvl.spawns.map((s) => ({ x: s.x, y: s.y }));

@@ -167,6 +167,14 @@ export class FxSystem3D {
           this.spawnBurst(x, 0.3, z, 0x48cae4, 16, 2.8, 0.11);
           this.spawnPopup(x, 1.5, z, '扑通!', '#0096c7');
           break;
+        case 'bridge_drop':
+          this.spawnBurst(x, 0.35, z, 0x48cae4, 20, 3.2, 0.13);
+          this.spawnPopup(x, 1.75, z, '掉河里啦!', '#0096c7');
+          this.addShake(0.28);
+          break;
+        case 'bridge_open':
+          this.spawnBurst(x, 0.25, z, 0x95d5b2, 8, 1.6, 0.08);
+          break;
         case 'invalid_combo':
           this.spawnPopup(x, 1.65, z, '配不上!', '#ff595e');
           break;

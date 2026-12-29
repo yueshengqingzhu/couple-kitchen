@@ -3,6 +3,7 @@ import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment
 import { getLevelById, type GameEvent, type GameSnapshot } from '@couple-kitchen/shared';
 import type { JoystickVisual } from './input.js';
 import { THEME_PALETTES } from './scene/materials.js';
+import { kayKitAssets } from './scene/kaykitAssets.js';
 import { ChefRig3D } from './scene/chefModel.js';
 import { KitchenStage3D } from './scene/kitchenStage.js';
 import { FxSystem3D } from './scene/fxSystem.js';
@@ -87,6 +88,9 @@ export class KitchenRenderer {
     this.scene.add(this.stage.root);
     this.scene.add(this.fx.root);
 
+    // Begin preloading CC0 KayKit 3D restaurant models immediately
+    void kayKitAssets.preload();
+
     this.chefs = [new ChefRig3D('#ff7b7b'), new ChefRig3D('#6ec6ff')];
     this.scene.add(this.chefs[0].root, this.chefs[1].root);
 
@@ -136,6 +140,9 @@ export class KitchenRenderer {
         this.chefs[victim].triggerBumpDizzy();
       } else if (ev.type === 'deliver_success' && ev.seat !== undefined) {
         this.chefs[ev.seat].triggerCelebrate();
+        this.stage.triggerCustomerCelebrate();
+      } else if (ev.type === 'bridge_drop' && ev.seat !== undefined) {
+        this.chefs[ev.seat].triggerBumpDizzy();
       }
     }
     this.fx.ingestEvents(events);
@@ -146,7 +153,7 @@ export class KitchenRenderer {
     this.lastRenderMs = nowMs;
     const nowSec = nowMs / 1000;
 
-    if (this.stage.levelId !== snapshot.levelId) {
+    if (this.stage.levelId !== snapshot.levelId || this.stage.needsKayKitRebuild()) {
       const level = getLevelById(snapshot.levelId);
       if (level) {
         const pal = THEME_PALETTES[level.theme];

@@ -477,9 +477,11 @@ export class UIController {
 
     this.hudScore.textContent = String(snapshot.score);
     if (snapshot.combo >= 2) {
-      this.hudCombo.textContent = `🔥x${snapshot.combo}`;
+      this.hudCombo.textContent = snapshot.combo >= 3 ? `🔥FEVER x${snapshot.combo}` : `🔥x${snapshot.combo}`;
+      this.hudCombo.classList.toggle('fever', snapshot.combo >= 3);
       this.hudCombo.classList.remove('hidden');
     } else {
+      this.hudCombo.classList.remove('fever');
       this.hudCombo.classList.add('hidden');
     }
 

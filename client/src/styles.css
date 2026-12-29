@@ -855,6 +855,12 @@ button {
   font-size: 11px;
 }
 
+.combo-tag.fever {
+  background: linear-gradient(135deg, #ffbe0b, #ff006e, #8338ec);
+  box-shadow: 0 0 10px rgba(255, 190, 11, 0.85);
+  animation: clock-pulse 0.55s infinite ease-in-out;
+}
+
 .star-meter {
   display: flex;
   align-items: center;

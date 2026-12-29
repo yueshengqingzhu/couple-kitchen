@@ -217,8 +217,12 @@ export class SoundEngine {
         this.tone(640, 0.08, 'triangle', 0.14, 0, 960);
         break;
       case 'splash':
-        this.noiseBurst(0.14, 0.08);
+      case 'bridge_drop':
+        this.noiseBurst(0.16, 0.09);
         this.tone(440, 0.18, 'sine', 0.12, 0, 140);
+        break;
+      case 'bridge_open':
+        this.tone(330, 0.08, 'triangle', 0.1, 0, 520);
         break;
       case 'emote':
         this.tone(720, 0.07, 'sine', 0.12, 0, 1020);

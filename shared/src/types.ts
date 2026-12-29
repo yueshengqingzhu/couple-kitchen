@@ -103,7 +103,9 @@ export type TileType =
   | 'plate_return'
   | 'trash'
   | 'conveyor'
-  | 'river';
+  | 'river'
+  | 'pressure_plate'
+  | 'bridge';
 
 export type Direction = 'up' | 'down' | 'left' | 'right';
 
@@ -113,6 +115,8 @@ export interface TileDef {
   type: TileType;
   crateIngredient?: IngredientType;
   conveyorDir?: Direction;
+  bridgeGroup?: number;
+  timedBridge?: boolean;
 }
 
 export interface TileState extends TileDef {
@@ -120,6 +124,9 @@ export interface TileState extends TileDef {
   onFire: boolean;
   fireSpreadTimer: number;
   extinguishProgress: number; // 0..1
+  bridgeOpen?: boolean;
+  bridgeWarning?: boolean;
+  platePressed?: boolean;
 }
 
 export type LevelTheme = 'burger' | 'river' | 'sushi' | 'hotpot' | 'nightmarket';
@@ -258,7 +265,9 @@ export type GameEventType =
   | 'splash'
   | 'invalid_combo'
   | 'emote'
-  | 'pickup';
+  | 'pickup'
+  | 'bridge_open'
+  | 'bridge_drop';
 
 export interface GameEvent {
   type: GameEventType;
