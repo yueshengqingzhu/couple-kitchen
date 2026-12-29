@@ -55,6 +55,7 @@ interface TileVisualSlot {
   anchor: THREE.Group;
   itemSig: string;
   itemMesh: THREE.Group | null;
+  itemPop: number;
   burnerFlames?: THREE.Group;
   barGroup: THREE.Group;
   barFill: THREE.Mesh;
@@ -187,12 +188,8 @@ export class KitchenStage3D {
   private portalRings: Array<{ outer: THREE.Object3D; inner: THREE.Object3D; phase: number }> = [];
   private targetFrame: THREE.Group;
   private targetFrameMat: THREE.MeshBasicMaterial;
-  private throwArcGroup = new THREE.Group();
-  private throwArcDots: THREE.Mesh[] = [];
-  private throwLandingRing: THREE.Mesh;
-  private throwLandingMat: THREE.MeshBasicMaterial;
   private floorItemMeshes = new Map<string, { sig: string; group: THREE.Group }>();
-  private thrownItemMeshes = new Map<string, { sig: string; group: THREE.Group }>();
+  private thrownItemMeshes = new Map<string, { sig: string; group: THREE.Group; shadow: THREE.Mesh }>();
   private dynamicItemsGroup = new THREE.Group();
 
   levelId = -1;
@@ -201,46 +198,30 @@ export class KitchenStage3D {
   constructor() {
     this.root.add(this.dynamicItemsGroup);
 
+    // Sleek Overcooked 2-style 4-corner glowing L-brackets around the targeted station!
     this.targetFrame = new THREE.Group();
     this.targetFrameMat = new THREE.MeshBasicMaterial({
       color: 0xfff8dc,
       transparent: true,
-      opacity: 0.94,
+      opacity: 0.92,
     });
-    const edgeH = 0.07;
-    const edgeW = 0.085;
-    for (const [x, z, sx, sz] of [
-      [0, -0.52, 1.1, edgeW],
-      [0, 0.52, 1.1, edgeW],
-      [-0.52, 0, edgeW, 1.1],
-      [0.52, 0, edgeW, 1.1],
-    ]) {
-      const bar = new THREE.Mesh(G_BOX, this.targetFrameMat);
-      bar.position.set(x, 0.95, z);
-      bar.scale.set(sx, edgeH, sz);
-      this.targetFrame.add(bar);
+    const edgeH = 0.055;
+    const edgeW = 0.068;
+    const armLen = 0.28;
+    const half = 0.51;
+    for (const sx of [-1, 1]) {
+      for (const sz of [-1, 1]) {
+        const bx = new THREE.Mesh(G_BOX, this.targetFrameMat);
+        bx.position.set(sx * (half - armLen * 0.5 + edgeW * 0.5), 0.94, sz * half);
+        bx.scale.set(armLen, edgeH, edgeW);
+        const bz = new THREE.Mesh(G_BOX, this.targetFrameMat);
+        bz.position.set(sx * half, 0.94, sz * (half - armLen * 0.5 + edgeW * 0.5));
+        bz.scale.set(edgeW, edgeH, armLen);
+        this.targetFrame.add(bx, bz);
+      }
     }
     this.targetFrame.visible = false;
     this.root.add(this.targetFrame);
-
-    // Live 3D Overcooked Parabolic Throw Aim Arc + Color-Coded Landing Ring!
-    this.throwLandingMat = new THREE.MeshBasicMaterial({
-      color: 0x2ec4b6,
-      transparent: true,
-      opacity: 0.92,
-      side: THREE.DoubleSide,
-    });
-    for (let i = 0; i < 7; i++) {
-      const dot = new THREE.Mesh(G_SPHERE, this.throwLandingMat);
-      dot.scale.setScalar(0.085);
-      this.throwArcGroup.add(dot);
-      this.throwArcDots.push(dot);
-    }
-    this.throwLandingRing = new THREE.Mesh(new THREE.RingGeometry(0.28, 0.42, 24), this.throwLandingMat);
-    this.throwLandingRing.rotation.x = -Math.PI / 2;
-    this.throwArcGroup.add(this.throwLandingRing);
-    this.throwArcGroup.visible = false;
-    this.root.add(this.throwArcGroup);
   }
 
   needsKayKitRebuild(): boolean {
@@ -449,7 +430,7 @@ export class KitchenStage3D {
 
   private clearStage(): void {
     for (const child of [...this.root.children]) {
-      if (child !== this.dynamicItemsGroup && child !== this.targetFrame && child !== this.throwArcGroup) {
+      if (child !== this.dynamicItemsGroup && child !== this.targetFrame) {
         this.root.remove(child);
       }
     }
@@ -1202,6 +1183,7 @@ export class KitchenStage3D {
       anchor,
       itemSig: '',
       itemMesh: null,
+      itemPop: 0,
       burnerFlames,
       barGroup,
       barFill,
@@ -1658,81 +1640,13 @@ export class KitchenStage3D {
       this.targetFrame.visible = false;
     }
 
-    // Update live 3D parabolic throw trajectory preview when active chef holds a throwable ingredient!
-    const canAimThrow =
-      localChef.holding?.kind === 'ingredient' &&
-      (localChef.holding.state === 'raw' || localChef.holding.state === 'chopped');
-    if (canAimThrow) {
-      const flen = Math.hypot(localChef.facingX, localChef.facingY) || 1;
-      const dx = localChef.facingX / flen;
-      const dy = localChef.facingY / flen;
-      const maxD = 3.5;
-      const startX = localChef.x + dx * 0.35;
-      const startY = localChef.y + dy * 0.35;
-
-      // Find predicted landing distance (stops at wall or portal)
-      let hitDist = maxD;
-      let landCol = 0xff9f1c;
-      let landY = 0.08;
-      for (let d = 0.35; d <= maxD; d += 0.25) {
-        const px = Math.floor(startX + dx * d);
-        const py = Math.floor(startY + dy * d);
-        const tTile = snapshot.tiles.find((t) => t.x === px && t.y === py);
-        if (!tTile || tTile.type === 'wall') {
-          hitDist = Math.max(0.4, d - 0.25);
-          break;
-        }
-        if (tTile.type === 'portal') {
-          hitDist = d;
-          landCol = 0x00d9ff;
-          break;
-        }
-      }
-      const endX = startX + dx * hitDist;
-      const endY = startY + dy * hitDist;
-      const endTile = snapshot.tiles.find((t) => t.x === Math.floor(endX) && t.y === Math.floor(endY));
-      if (endTile) {
-        if (endTile.type === 'river' || endTile.type === 'highway' || (endTile.type === 'bridge' && !endTile.bridgeOpen)) {
-          landCol = 0xff595e;
-        } else if (endTile.type === 'portal') {
-          landCol = 0x00d9ff;
-        } else if (endTile.item?.kind === 'cookware' || endTile.item?.kind === 'plate') {
-          landCol = 0x2ec4b6;
-          landY = 0.96;
-        } else if (
-          endTile.type === 'counter' ||
-          endTile.type === 'pass_counter' ||
-          endTile.type === 'conveyor' ||
-          endTile.type === 'chopping'
-        ) {
-          landY = 0.95;
-        }
-      }
-
-      const flow = (nowSec * 1.6) % 1;
-      for (let i = 0; i < this.throwArcDots.length; i++) {
-        const t = ((i + flow) / this.throwArcDots.length);
-        const dist = t * hitDist;
-        const px = startX + dx * dist;
-        const pz = startY + dy * dist;
-        const arcH = 0.68 + 4 * t * (1 - t) * 1.15;
-        this.throwArcDots[i].position.set(px, arcH, pz);
-      }
-      this.throwLandingRing.position.set(endX, landY, endY);
-      const rs = 0.95 + Math.sin(nowSec * 10) * 0.1;
-      this.throwLandingRing.scale.setScalar(rs);
-      this.throwLandingMat.color.setHex(landCol);
-      this.throwArcGroup.visible = true;
-    } else {
-      this.throwArcGroup.visible = false;
-    }
-
     for (const tile of snapshot.tiles) {
       const slot = this.tileSlots.get(`${tile.x},${tile.y}`);
       if (!slot) continue;
 
       const sig = tile.item ? getItemSignature(tile.item) : '';
       if (sig !== slot.itemSig) {
+        const hadPrev = slot.itemSig !== '';
         slot.itemSig = sig;
         if (slot.itemMesh) {
           slot.anchor.remove(slot.itemMesh);
@@ -1741,7 +1655,20 @@ export class KitchenStage3D {
         if (tile.item) {
           slot.itemMesh = buildItem3D(tile.item);
           slot.anchor.add(slot.itemMesh);
+          // Snappy Pixar pop-in bounce whenever an item is placed, chopped, plated or cooked!
+          slot.itemPop = hadPrev || snapshot.tick > 2 ? 1.0 : 0;
+        } else {
+          slot.itemPop = 0;
         }
+      }
+      if (slot.itemMesh && slot.itemPop > 0) {
+        slot.itemPop = Math.max(0, slot.itemPop - dt * 5.2);
+        const bounce = Math.sin(slot.itemPop * Math.PI);
+        const sxz = 1 + bounce * 0.17;
+        const sy = 1 - bounce * 0.1 + bounce * 0.24;
+        slot.itemMesh.scale.set(sxz, sy, sxz);
+      } else if (slot.itemMesh) {
+        slot.itemMesh.scale.set(1, 1, 1);
       }
 
       if (slot.burnerFlames) {
@@ -1870,7 +1797,7 @@ export class KitchenStage3D {
     const aliveThrown = new Set(snapshot.thrownItems.map((t) => t.id));
     for (const [id, entry] of this.thrownItemMeshes.entries()) {
       if (!aliveThrown.has(id)) {
-        this.dynamicItemsGroup.remove(entry.group);
+        this.dynamicItemsGroup.remove(entry.group, entry.shadow);
         this.thrownItemMeshes.delete(id);
       }
     }
@@ -1878,16 +1805,31 @@ export class KitchenStage3D {
       const sig = getItemSignature(th.item);
       let entry = this.thrownItemMeshes.get(th.id);
       if (!entry || entry.sig !== sig) {
-        if (entry) this.dynamicItemsGroup.remove(entry.group);
+        if (entry) this.dynamicItemsGroup.remove(entry.group, entry.shadow);
         const group = buildItem3D(th.item);
         group.scale.setScalar(0.98);
-        this.dynamicItemsGroup.add(group);
-        entry = { sig, group };
+        const shadow = new THREE.Mesh(
+          new THREE.CircleGeometry(0.24, 16),
+          new THREE.MeshBasicMaterial({
+            color: 0x1e130c,
+            transparent: true,
+            opacity: 0.28,
+            depthWrite: false,
+          })
+        );
+        shadow.rotation.x = -Math.PI / 2;
+        this.dynamicItemsGroup.add(group, shadow);
+        entry = { sig, group, shadow };
         this.thrownItemMeshes.set(th.id, entry);
       }
       entry.group.position.set(th.x, 0.68 + th.z * 1.45, th.y);
       entry.group.rotation.x += dt * 10;
       entry.group.rotation.z += dt * 7;
+      // Soft grounded shadow right beneath airborne food (shrinks gently as it arcs higher)
+      const sScale = Math.max(0.45, 1.0 - th.z * 0.42);
+      entry.shadow.position.set(th.x, 0.035, th.y);
+      entry.shadow.scale.setScalar(sScale);
+      (entry.shadow.material as THREE.MeshBasicMaterial).opacity = Math.max(0.1, 0.3 - th.z * 0.14);
     }
   }
 }

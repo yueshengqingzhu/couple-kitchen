@@ -1,5 +1,6 @@
 import {
   FIXED_TICK_DT,
+  findChefTargetTile,
   stepChefKinematics,
   type ChefMotionState,
   type ChefState,
@@ -273,6 +274,16 @@ export class LocalChefPredictor {
     const renderY = lerp(this.prevSim.y, this.currSim.y, alpha) + this.visualErrY;
 
     const baseChef = renderSnap.chefs[activeSeat];
+    const predictedTarget = findChefTargetTile(
+      {
+        x: renderX,
+        y: renderY,
+        facingX: this.currSim.facingX,
+        facingY: this.currSim.facingY,
+        holding: auth.holding,
+      },
+      this.getTile
+    );
     const patchedChef: ChefState = {
       ...baseChef,
       x: renderX,
@@ -284,6 +295,7 @@ export class LocalChefPredictor {
       dashTimer: this.currSim.dashTimer,
       dashCooldown: this.currSim.dashCooldown,
       busyAction: this.currSim.busyAction,
+      targetTile: predictedTarget ? { x: predictedTarget.x, y: predictedTarget.y } : null,
     };
 
     const nextChefs: [ChefState, ChefState] =

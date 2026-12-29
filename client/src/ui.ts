@@ -104,10 +104,14 @@ function bindInstantTouch(button: HTMLElement, fn: () => void): void {
       e.preventDefault();
       e.stopPropagation();
       suppressClickUntil = Date.now() + 400;
+      button.classList.add('pressed');
       fn();
     },
     { passive: false }
   );
+  const release = () => button.classList.remove('pressed');
+  button.addEventListener('touchend', release, { passive: true });
+  button.addEventListener('touchcancel', release, { passive: true });
   button.addEventListener('click', (e) => {
     if (Date.now() < suppressClickUntil) {
       e.preventDefault();
@@ -144,11 +148,14 @@ export class UIController {
   private hudStarIcons = el<HTMLElement>('hud-star-icons');
   private btnMute = el<HTMLButtonElement>('btn-mute');
   private btnSwitchChef = el<HTMLButtonElement>('btn-switch-chef');
+  private btnInteract = el<HTMLButtonElement>('btn-interact');
   private btnDashThrow = el<HTMLButtonElement>('btn-dash-throw');
   private dashIcon = el<HTMLElement>('dash-icon');
   private dashLabel = el<HTMLElement>('dash-label');
   private interactIcon = el<HTMLElement>('interact-icon');
   private interactLabel = el<HTMLElement>('interact-label');
+  private lastShownScore = 0;
+  private scorePopTimer: number | null = null;
   private pauseOverlay = el<HTMLElement>('pause-overlay');
   private pauseTitle = el<HTMLElement>('pause-title');
   private pauseDesc = el<HTMLElement>('pause-desc');
@@ -651,7 +658,18 @@ export class UIController {
       !(snapshot.timeRemaining <= 10 && snapshot.timeRemaining > 0)
     );
 
-    this.hudScore.textContent = String(snapshot.score);
+    if (snapshot.score !== this.lastShownScore) {
+      const gained = snapshot.score > this.lastShownScore;
+      this.lastShownScore = snapshot.score;
+      this.hudScore.textContent = String(snapshot.score);
+      if (gained) {
+        this.hudScore.classList.remove('score-pop');
+        void this.hudScore.offsetWidth;
+        this.hudScore.classList.add('score-pop');
+        if (this.scorePopTimer !== null) clearTimeout(this.scorePopTimer);
+        this.scorePopTimer = window.setTimeout(() => this.hudScore.classList.remove('score-pop'), 380);
+      }
+    }
     if (snapshot.combo >= 2) {
       this.hudCombo.textContent = snapshot.combo >= 3 ? `🔥FEVER x${snapshot.combo}` : `🔥x${snapshot.combo}`;
       this.hudCombo.classList.toggle('fever', snapshot.combo >= 3);
@@ -704,6 +722,16 @@ export class UIController {
     const hint = chef.interactHint || '交互';
     this.interactLabel.textContent = hint;
     this.interactIcon.textContent = interactHintIcon(hint);
+    const isActionReady =
+      hint.includes('出餐') ||
+      hint.includes('切菜') ||
+      hint.includes('装盘') ||
+      hint.includes('下锅') ||
+      hint.includes('烤') ||
+      hint.includes('蒸') ||
+      hint.includes('洗') ||
+      hint.includes('灭火');
+    this.btnInteract.classList.toggle('action-ready', isActionReady);
 
     const canThrow =
       chef.holding?.kind === 'ingredient' &&

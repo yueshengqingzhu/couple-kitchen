@@ -252,18 +252,61 @@ export class KitchenRenderer {
     ctx.clearRect(0, 0, this.width, this.height);
     if (!joystick.active) return;
 
+    const dx = joystick.knobX - joystick.originX;
+    const dy = joystick.knobY - joystick.originY;
+    const dist = Math.hypot(dx, dy);
+
     ctx.save();
+    // Frosted outer arcade joystick socket
+    const baseGrad = ctx.createRadialGradient(
+      joystick.originX,
+      joystick.originY,
+      10,
+      joystick.originX,
+      joystick.originY,
+      56
+    );
+    baseGrad.addColorStop(0, 'rgba(255, 248, 235, 0.12)');
+    baseGrad.addColorStop(1, 'rgba(255, 235, 200, 0.26)');
     ctx.beginPath();
     ctx.arc(joystick.originX, joystick.originY, 54, 0, Math.PI * 2);
-    ctx.fillStyle = 'rgba(255, 248, 235, 0.2)';
+    ctx.fillStyle = baseGrad;
     ctx.fill();
-    ctx.strokeStyle = 'rgba(255, 255, 255, 0.7)';
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.78)';
     ctx.lineWidth = 3;
     ctx.stroke();
 
+    // Directional golden wedge chevron when thumb leaves deadzone
+    if (dist > 10) {
+      const ang = Math.atan2(dy, dx);
+      ctx.save();
+      ctx.translate(joystick.originX, joystick.originY);
+      ctx.rotate(ang);
+      ctx.beginPath();
+      ctx.moveTo(64, 0);
+      ctx.lineTo(54, -8);
+      ctx.lineTo(54, 8);
+      ctx.closePath();
+      ctx.fillStyle = 'rgba(255, 214, 102, 0.95)';
+      ctx.fill();
+      ctx.restore();
+    }
+
+    // Glossy tactile thumbstick knob
+    const knobGrad = ctx.createRadialGradient(
+      joystick.knobX - 7,
+      joystick.knobY - 7,
+      3,
+      joystick.knobX,
+      joystick.knobY,
+      26
+    );
+    knobGrad.addColorStop(0, '#fff5cc');
+    knobGrad.addColorStop(0.55, '#ffd166');
+    knobGrad.addColorStop(1, '#f4a261');
     ctx.beginPath();
-    ctx.arc(joystick.knobX, joystick.knobY, 25, 0, Math.PI * 2);
-    ctx.fillStyle = 'rgba(255, 214, 102, 0.88)';
+    ctx.arc(joystick.knobX, joystick.knobY, 24, 0, Math.PI * 2);
+    ctx.fillStyle = knobGrad;
     ctx.fill();
     ctx.strokeStyle = '#ffffff';
     ctx.lineWidth = 3;

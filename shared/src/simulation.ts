@@ -2,6 +2,7 @@ import {
   CHEF_RADIUS,
   FIXED_TICK_DT,
   collidesWithWorld,
+  findChefTargetTile,
   isWalkableTile,
   moveChefAxisInWorld,
   stepChefKinematics,
@@ -807,51 +808,7 @@ export class KitchenSimulation {
   }
 
   private findTargetTile(chef: ChefState): TileState | null {
-    const cx = Math.floor(chef.x);
-    const cy = Math.floor(chef.y);
-    let best: TileState | null = null;
-    let bestScore = -Infinity;
-
-    for (let dy = -1; dy <= 1; dy++) {
-      for (let dx = -1; dx <= 1; dx++) {
-        if (dx === 0 && dy === 0) continue;
-        const tile = this.getTile(cx + dx, cy + dy);
-        if (
-          !tile ||
-          tile.type === 'floor' ||
-          tile.type === 'wall' ||
-          tile.type === 'river' ||
-          tile.type === 'highway' ||
-          tile.type === 'pressure_plate' ||
-          tile.type === 'bridge' ||
-          tile.type === 'portal' ||
-          tile.type === 'ice'
-        )
-          continue;
-
-        const tx = tile.x + 0.5;
-        const ty = tile.y + 0.5;
-        const vx = tx - chef.x;
-        const vy = ty - chef.y;
-        const dist = Math.hypot(vx, vy);
-        if (dist > 1.35) continue;
-
-        const dot = (vx / dist) * chef.facingX + (vy / dist) * chef.facingY;
-        if (dot < 0.25) continue;
-
-        let score = dot * 2.2 - dist;
-        // Prioritize actionable stations
-        if (tile.onFire && chef.holding?.kind === 'extinguisher') score += 3.0;
-        else if (tile.item !== null || tile.type === 'crate' || tile.type === 'serving' || tile.type === 'trash') {
-          score += 0.45;
-        }
-        if (score > bestScore) {
-          bestScore = score;
-          best = tile;
-        }
-      }
-    }
-    return best;
+    return findChefTargetTile(chef, (tx, ty) => this.getTile(tx, ty));
   }
 
   private computeInteractHint(chef: ChefState, tile: TileState | null): string {

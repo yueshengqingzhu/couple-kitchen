@@ -298,7 +298,37 @@ export class FxSystem3D {
             0.32,
             { growRate: 0.2, opacity: 0.65 }
           );
+        } else if (Math.hypot(chef.vx, chef.vy) > 2.6 && underTile?.type !== 'ice' && Math.random() > 0.58) {
+          // Subtle Overcooked running footstep dust puffs!
+          this.spawnSphere(
+            chef.x - chef.facingX * 0.2 + (Math.random() - 0.5) * 0.16,
+            0.09,
+            chef.y - chef.facingY * 0.2 + (Math.random() - 0.5) * 0.16,
+            -chef.vx * 0.1,
+            0.35 + Math.random() * 0.2,
+            -chef.vy * 0.1,
+            0.075,
+            0xfff1dc,
+            0.26,
+            { growRate: 0.14, opacity: 0.45 }
+          );
         }
+      }
+
+      // Crisp subtle cartoon air-whoosh puffs trailing behind thrown airborne ingredients
+      for (const th of snapshot.thrownItems) {
+        this.spawnSphere(
+          th.x - th.dirX * 0.18,
+          0.66 + th.z * 1.4,
+          th.y - th.dirY * 0.18,
+          -th.dirX * 0.35,
+          0.12,
+          -th.dirY * 0.35,
+          0.07,
+          0xffffff,
+          0.22,
+          { growRate: -0.1, opacity: 0.5 }
+        );
       }
 
       // Tile FX: steam, thick black burn smoke, roaring cartoon fire!
