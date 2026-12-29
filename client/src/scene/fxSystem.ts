@@ -199,8 +199,25 @@ export class FxSystem3D {
     if (this.ambientAccum >= 0.085) {
       this.ambientAccum = 0;
 
-      // Chef continuous action FX (chopping crumbs, soap bubbles, extinguisher foam cone, dash trail)
+      // Chef continuous action FX (chopping crumbs, soap bubbles, extinguisher foam cone, dash trail, ice skate frost!)
       for (const chef of snapshot.chefs) {
+        const underTile = snapshot.tiles.find(
+          (t) => t.x === Math.floor(chef.x) && t.y === Math.floor(chef.y)
+        );
+        if (underTile?.type === 'ice' && Math.hypot(chef.vx, chef.vy) > 1.2 && Math.random() > 0.35) {
+          this.spawnSphere(
+            chef.x + (Math.random() - 0.5) * 0.24,
+            0.14,
+            chef.y + (Math.random() - 0.5) * 0.24,
+            -chef.vx * 0.18,
+            0.45,
+            -chef.vy * 0.18,
+            0.09,
+            0xe0f7ff,
+            0.4,
+            { growRate: 0.12, opacity: 0.65 }
+          );
+        }
         if (chef.busyAction === 'chop' && chef.busyTile) {
           this.spawnSphere(
             chef.busyTile.x + 0.5 + (Math.random() - 0.5) * 0.25,
@@ -265,6 +282,34 @@ export class FxSystem3D {
         const cx = tile.x + 0.5;
         const cz = tile.y + 0.5;
 
+        if (tile.type === 'portal' && Math.random() > 0.62) {
+          this.spawnSphere(
+            cx + (Math.random() - 0.5) * 0.48,
+            0.14,
+            cz + (Math.random() - 0.5) * 0.48,
+            (Math.random() - 0.5) * 0.3,
+            1.15 + Math.random() * 0.6,
+            (Math.random() - 0.5) * 0.3,
+            0.06,
+            tile.portalColor === 'orange' ? 0xff9f1c : 0x00d9ff,
+            0.55,
+            { growRate: -0.04, opacity: 0.85 }
+          );
+        } else if (tile.type === 'river' && snapshot.levelId === 10 && Math.random() > 0.78) {
+          this.spawnSphere(
+            cx + (Math.random() - 0.5) * 0.5,
+            0.12,
+            cz + (Math.random() - 0.5) * 0.5,
+            (Math.random() - 0.5) * 0.4,
+            1.5 + Math.random() * 0.9,
+            (Math.random() - 0.5) * 0.4,
+            0.075,
+            Math.random() > 0.4 ? 0xff5400 : 0xffd166,
+            0.7,
+            { growRate: -0.05, opacity: 0.9 }
+          );
+        }
+
         if (tile.onFire) {
           // Multi-layered roaring fire + dark smoke
           this.spawnSphere(
@@ -325,6 +370,22 @@ export class FxSystem3D {
             );
           }
         }
+      }
+
+      // Gentle drifting 3D snowflakes across Level 8 Glacier Ice Kitchen!
+      if (snapshot.levelId === 8 && Math.random() > 0.35) {
+        this.spawnSphere(
+          Math.random() * 14,
+          4.2,
+          Math.random() * 8,
+          (Math.random() - 0.5) * 0.45,
+          -1.25,
+          0.25,
+          0.065,
+          0xffffff,
+          2.6,
+          { opacity: 0.78 }
+        );
       }
     }
 

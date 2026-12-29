@@ -1,10 +1,22 @@
 import './styles.css';
+import { getLevelById } from '@couple-kitchen/shared';
 import { GameClient, parseRoomCodeFromSearch } from './net.js';
 import { InputController } from './input.js';
-import { SoundEngine } from './audio.js';
+import { SoundEngine, type BgmStyle } from './audio.js';
 import { KitchenRenderer } from './renderer.js';
 import { WorldMap3D } from './scene/worldMap3D.js';
 import { UIController } from './ui.js';
+
+function bgmStyleForLevel(levelId: number): BgmStyle {
+  const theme = getLevelById(levelId)?.theme;
+  if (theme === 'sushi' || theme === 'hotpot' || theme === 'nightmarket' || theme === 'tea_house') {
+    return 'asian';
+  }
+  if (theme === 'highway' || theme === 'portal' || theme === 'ice' || theme === 'volcano') {
+    return 'action';
+  }
+  return 'bistro';
+}
 
 const sound = new SoundEngine();
 const input = new InputController();
@@ -16,6 +28,8 @@ let localReady = false;
 let lastHudRenderMs = 0;
 let lastPhase: string = 'home';
 let lastFinalTickSec = -1;
+let lastChopTickMs = 0;
+let lastBurnWarnMs = 0;
 
 const worldMap = new WorldMap3D(worldMapCanvas, (levelId) => {
   if (!client.room) return;
@@ -69,7 +83,7 @@ const client = new GameClient({
       renderer.resize();
     }
     if (room.phase === 'playing') {
-      sound.startBgm();
+      sound.startBgm(bgmStyleForLevel(room.levelId));
       if (prevPhase === 'lobby' || prevPhase === 'finished') {
         lastFinalTickSec = -1;
         ui.playRoundStartCeremony((k) => sound.play(k));
@@ -86,9 +100,33 @@ const client = new GameClient({
       renderer.ingestEvents(events);
       for (const ev of events) {
         sound.play(ev.type);
+        if (ev.type === 'deliver_success') sound.vibrate([20, 30, 35]);
+        else if (ev.type === 'burn_fire' || ev.type === 'bump' || ev.type === 'bridge_drop') sound.vibrate([35, 25, 35]);
+        else if (ev.type === 'portal_warp' || ev.type === 'dash' || ev.type === 'throw') sound.vibrate(18);
+        else if (ev.type === 'pickup' || ev.type === 'chop_done') sound.vibrate(10);
       }
     }
     sound.setUrgentTempo(snapshot.timeRemaining <= 30);
+
+    const now = performance.now();
+    // Rhythmic chopping-board sound while any chef is actively chopping!
+    const anyChopping = snapshot.chefs.some((c) => c.busyAction === 'chop');
+    if (anyChopping && now - lastChopTickMs > 340) {
+      lastChopTickMs = now;
+      sound.play('chop_tick');
+    }
+    // Overcooked pre-fire urgent beep when cooked cookware is nearing burn!
+    const anyNearBurn = snapshot.tiles.some(
+      (t) =>
+        (t.type === 'stove' || t.type === 'oven') &&
+        t.item?.kind === 'cookware' &&
+        t.item.state === 'cooked' &&
+        t.item.burnTimer > 2.2
+    );
+    if (anyNearBurn && now - lastBurnWarnMs > 720) {
+      lastBurnWarnMs = now;
+      sound.play('burn_warn');
+    }
 
     // Final 10-second urgent countdown ticks!
     const secCeil = Math.ceil(snapshot.timeRemaining);
@@ -97,7 +135,6 @@ const client = new GameClient({
       sound.play('final_tick');
     }
 
-    const now = performance.now();
     if (now - lastHudRenderMs > 80) {
       lastHudRenderMs = now;
       ui.renderHud(snapshot, client.seat);

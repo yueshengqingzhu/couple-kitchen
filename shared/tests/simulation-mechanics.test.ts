@@ -381,4 +381,14 @@ describe('KitchenSimulation throwing, floor items, conveyors, emotes, solo & tit
     stepSeconds(sim, 0.25);
     expect(sim.getSnapshot().chefs[0].x).toBeGreaterThan(xAtRelease + 0.15);
   });
+
+  it('gently corner-slides chefs around narrow 1-tile doorways instead of snagging (Level 11)', () => {
+    const sim = new KitchenSimulation(getLevelById(11)!, [PLAYERS[0], PLAYERS[1]], { rngSeed: 1 });
+    // Doorway at (2, 3) flanked by counters at (1, 3) and (3, 3). Approach slightly off-center at x=2.72, y=2.55 moving down!
+    sim.debugSetChefPosition(0, 2.72, 2.55, 0, 1);
+    sim.setPlayerInput(0, { ...IDLE, moveY: 1 });
+    stepSeconds(sim, 0.65);
+    // Corner-slide assist should guide chef cleanly through the doorway past y > 3.2!
+    expect(sim.getSnapshot().chefs[0].y).toBeGreaterThan(3.2);
+  });
 });

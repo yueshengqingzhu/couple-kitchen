@@ -2,19 +2,55 @@ import type { GameEventType } from '@couple-kitchen/shared';
 
 const MUTE_KEY = 'ck_audio_muted';
 
-// Cheerful Overcooked-inspired playful kitchen marimba melody (C major bouncy groove)
-const MELODY_NOTES = [
-  523.25, 659.25, 783.99, 659.25, 880.0, 783.99, 659.25, 587.33,
-  523.25, 587.33, 659.25, 783.99, 880.0, 0, 783.99, 0,
-  698.46, 880.0, 1046.5, 880.0, 783.99, 659.25, 587.33, 659.25,
-  523.25, 659.25, 587.33, 493.88, 523.25, 0, 0, 0,
-];
-const BASS_NOTES = [
-  130.81, 0, 196.0, 0, 146.83, 0, 196.0, 0,
-  130.81, 0, 164.81, 0, 174.61, 0, 196.0, 0,
-  174.61, 0, 220.0, 0, 196.0, 0, 164.81, 0,
-  146.83, 0, 196.0, 0, 130.81, 0, 196.0, 0,
-];
+// 3 distinct cheerful Overcooked-inspired melodies matched to kitchen theme!
+const BGM_TRACKS = {
+  bistro: {
+    mel: [
+      523.25, 659.25, 783.99, 659.25, 880.0, 783.99, 659.25, 587.33,
+      523.25, 587.33, 659.25, 783.99, 880.0, 0, 783.99, 0,
+      698.46, 880.0, 1046.5, 880.0, 783.99, 659.25, 587.33, 659.25,
+      523.25, 659.25, 587.33, 493.88, 523.25, 0, 0, 0,
+    ],
+    bass: [
+      130.81, 0, 196.0, 0, 146.83, 0, 196.0, 0,
+      130.81, 0, 164.81, 0, 174.61, 0, 196.0, 0,
+      174.61, 0, 220.0, 0, 196.0, 0, 164.81, 0,
+      146.83, 0, 196.0, 0, 130.81, 0, 196.0, 0,
+    ],
+  },
+  asian: {
+    // Bright pentatonic koto/marimba groove for Sushi, Hotpot, Nightmarket & Tea House!
+    mel: [
+      587.33, 659.25, 880.0, 659.25, 987.77, 880.0, 659.25, 587.33,
+      440.0, 587.33, 659.25, 880.0, 987.77, 0, 880.0, 0,
+      1174.66, 987.77, 880.0, 659.25, 587.33, 659.25, 880.0, 0,
+      659.25, 587.33, 440.0, 587.33, 659.25, 0, 0, 0,
+    ],
+    bass: [
+      146.83, 0, 220.0, 0, 146.83, 0, 220.0, 0,
+      110.0, 0, 164.81, 0, 146.83, 0, 220.0, 0,
+      196.0, 0, 220.0, 0, 146.83, 0, 220.0, 0,
+      110.0, 0, 164.81, 0, 146.83, 0, 220.0, 0,
+    ],
+  },
+  action: {
+    // High-octane syncopated rush for Highway Trucks, Quantum Portals, Glacier & Volcano!
+    mel: [
+      659.25, 0, 783.99, 659.25, 987.77, 0, 880.0, 783.99,
+      659.25, 783.99, 880.0, 987.77, 1046.5, 0, 987.77, 0,
+      880.0, 783.99, 659.25, 783.99, 880.0, 0, 783.99, 659.25,
+      587.33, 659.25, 783.99, 659.25, 659.25, 0, 0, 0,
+    ],
+    bass: [
+      164.81, 164.81, 0, 196.0, 146.83, 146.83, 0, 196.0,
+      130.81, 130.81, 0, 164.81, 174.61, 0, 196.0, 0,
+      174.61, 174.61, 0, 220.0, 196.0, 196.0, 0, 164.81,
+      146.83, 0, 196.0, 0, 164.81, 0, 196.0, 0,
+    ],
+  },
+} as const;
+
+export type BgmStyle = keyof typeof BGM_TRACKS;
 
 export class SoundEngine {
   private ctx: AudioContext | null = null;
@@ -23,6 +59,7 @@ export class SoundEngine {
   private bgmStep = 0;
   private bgmRunning = false;
   private bgmUrgent = false;
+  private bgmStyle: BgmStyle = 'bistro';
 
   constructor() {
     this.muted = this.loadMute();
@@ -67,10 +104,22 @@ export class SoundEngine {
     }
   }
 
-  startBgm(): void {
+  startBgm(style: BgmStyle = 'bistro'): void {
+    this.bgmStyle = style;
     this.bgmRunning = true;
     this.bgmStep = 0;
+    this.stopBgmTimer();
     if (!this.muted) this.scheduleBgmLoop();
+  }
+
+  vibrate(pattern: number | number[]): void {
+    try {
+      if (typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function') {
+        navigator.vibrate(pattern);
+      }
+    } catch {
+      // ignore on unsupported devices
+    }
   }
 
   stopBgm(): void {
@@ -97,13 +146,14 @@ export class SoundEngine {
 
   private scheduleBgmLoop(): void {
     if (typeof window === 'undefined' || this.bgmTimer !== null) return;
-    const stepMs = this.bgmUrgent ? 170 : 220; // speeds up noticeably in final 30s!
+    const stepMs = this.bgmUrgent ? 165 : this.bgmStyle === 'action' ? 195 : 220;
     this.bgmTimer = window.setInterval(() => {
       if (this.muted || !this.ctx || this.ctx.state !== 'running') return;
-      const idx = this.bgmStep % MELODY_NOTES.length;
-      const mel = MELODY_NOTES[idx];
-      const bass = BASS_NOTES[idx];
-      if (mel > 0) this.tone(mel, 0.14, 'triangle', 0.042);
+      const track = BGM_TRACKS[this.bgmStyle];
+      const idx = this.bgmStep % track.mel.length;
+      const mel = track.mel[idx];
+      const bass = track.bass[idx];
+      if (mel > 0) this.tone(mel, 0.14, this.bgmStyle === 'action' ? 'square' : 'triangle', this.bgmStyle === 'action' ? 0.028 : 0.042);
       if (bass > 0) this.tone(bass, 0.18, 'sine', 0.055);
       // Light rhythmic kitchen woodblock tick
       if (idx % 2 === 1) this.tone(idx % 4 === 1 ? 920 : 1240, 0.025, 'square', 0.015);
@@ -158,7 +208,9 @@ export class SoundEngine {
     src.start(now);
   }
 
-  play(eventType: GameEventType | 'countdown' | 'go_bell' | 'final_tick' | 'match_end'): void {
+  play(
+    eventType: GameEventType | 'countdown' | 'go_bell' | 'final_tick' | 'chop_tick' | 'burn_warn' | 'match_end'
+  ): void {
     if (this.muted || !this.ctx || this.ctx.state !== 'running') return;
 
     switch (eventType) {
@@ -247,6 +299,16 @@ export class SoundEngine {
         break;
       case 'final_tick':
         this.tone(980, 0.06, 'square', 0.09);
+        break;
+      case 'chop_tick':
+        // Crisp wooden cutting-board chop thunk!
+        this.noiseBurst(0.035, 0.065);
+        this.tone(320, 0.04, 'triangle', 0.08, 0, 180);
+        break;
+      case 'burn_warn':
+        // Classic Overcooked pre-fire urgent beep!
+        this.tone(880, 0.07, 'square', 0.09);
+        this.tone(1174, 0.08, 'square', 0.09, 0.09);
         break;
       case 'match_end':
         this.tone(523.25, 0.12, 'triangle', 0.15, 0);

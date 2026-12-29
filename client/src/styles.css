@@ -108,15 +108,15 @@ input {
 /* Toast */
 .toast {
   position: fixed;
-  top: 14px;
+  bottom: 18px;
   left: 50%;
   transform: translateX(-50%);
   z-index: 900;
-  background: #382218;
+  background: rgba(56, 34, 24, 0.94);
   color: #fff8e7;
   padding: 9px 20px;
   border-radius: 999px;
-  border: 2px solid #ffd166;
+  border: 2.5px solid #ffd166;
   font-size: 13px;
   font-weight: 800;
   box-shadow: 0 8px 22px rgba(0, 0, 0, 0.3);
@@ -452,6 +452,22 @@ button {
   letter-spacing: 3px;
   color: #e63946;
   font-size: 17px;
+}
+
+.total-stars-pill {
+  background: linear-gradient(135deg, #fff3b0, #ffd166);
+  color: #4a2614;
+  padding: 6px 12px;
+  border-radius: 999px;
+  border: 2.5px solid #e09f3e;
+  font-size: 13px;
+  font-weight: 900;
+  box-shadow: 0 3px 8px rgba(56, 34, 24, 0.14);
+}
+
+.order-ticket {
+  pointer-events: auto;
+  cursor: pointer;
 }
 
 .lobby-header .btn-ghost-sm {

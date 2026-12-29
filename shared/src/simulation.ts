@@ -628,6 +628,29 @@ export class KitchenSimulation {
     if (!this.collidesSolid(nextX, nextY)) {
       chef.x = nextX;
       chef.y = nextY;
+      return;
+    }
+
+    // Overcooked-style gentle corner-slide assist so chefs never snag on narrow doorway/counter corners!
+    const nudgeStep = Math.min(0.08, Math.max(Math.abs(dx), Math.abs(dy)) * 0.9);
+    if (nudgeStep <= 1e-4) return;
+
+    if (dx !== 0 && dy === 0) {
+      const clearUp = !this.collidesSolid(nextX, chef.y - 0.28);
+      const clearDown = !this.collidesSolid(nextX, chef.y + 0.28);
+      if (clearUp && !clearDown && !this.collidesSolid(chef.x, chef.y - nudgeStep)) {
+        chef.y -= nudgeStep;
+      } else if (clearDown && !clearUp && !this.collidesSolid(chef.x, chef.y + nudgeStep)) {
+        chef.y += nudgeStep;
+      }
+    } else if (dy !== 0 && dx === 0) {
+      const clearLeft = !this.collidesSolid(chef.x - 0.28, nextY);
+      const clearRight = !this.collidesSolid(chef.x + 0.28, nextY);
+      if (clearLeft && !clearRight && !this.collidesSolid(chef.x - nudgeStep, chef.y)) {
+        chef.x -= nudgeStep;
+      } else if (clearRight && !clearLeft && !this.collidesSolid(chef.x + nudgeStep, chef.y)) {
+        chef.x += nudgeStep;
+      }
     }
   }
 

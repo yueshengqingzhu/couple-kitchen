@@ -28,6 +28,23 @@ const HATS: Array<{ id: HatStyle; icon: string; label: string }> = [
   { id: 'bow', icon: '🎀', label: '蝴蝶结' },
 ];
 
+const DISH_STEPS_HINT: Record<string, string> = {
+  classic_burger: '🍔 经典汉堡：切肉饼 → 煎锅煎熟 + 面包 → 装盘出餐！',
+  garden_burger: '🍔 田园汉堡：煎肉饼 + 切生菜 + 切番茄 + 面包 → 装盘出餐！',
+  tomato_egg_rice: '🍛 番茄炒蛋饭：煮锅煮米饭 + 煎锅炒(切番茄+鸡蛋) → 装盘！',
+  tomato_egg_soup: '🍲 番茄蛋花汤：切番茄 + 鸡蛋 → 放入汤锅煮熟 → 装盘！',
+  salmon_sushi: '🍣 三文鱼寿司：煮米饭 + 切三文鱼 + 海苔 → 装盘！',
+  cucumber_roll: '🥒 黄瓜卷：煮米饭 + 切黄瓜 + 海苔 → 装盘！',
+  combo_sushi: '🍱 双拼寿司：煮米饭 + 切三文鱼 + 切黄瓜 + 海苔 → 装盘！',
+  tomato_beef_hotpot: '🥘 番茄肥牛锅：切番茄 + 肥牛 → 汤锅煮沸 → 装盘！',
+  mushroom_shrimp_hotpot: '🥘 菌菇虾滑锅：切香菇 + 虾滑 → 汤锅煮沸 → 装盘！',
+  deluxe_hotpot: '🍲 豪华全家福锅：切番茄 + 肥牛 + 虾滑 → 汤锅煮沸 → 装盘！',
+  margherita_pizza: '🍕 玛格丽特披萨：面团 + 切番茄 + 切芝士 → 放烤盘进烤炉 → 装盘！',
+  beef_pizza: '🍕 肥牛芝士披萨：面团 + 切芝士 + 肥牛 → 放烤盘进烤炉 → 装盘！',
+  xiaolongbao: '🥟 鲜肉小笼包：面团 + 切肉饼 → 放入竹蒸笼蒸熟 → 装盘！',
+  shrimp_dumpling: '🥟 翡翠虾饺：面团 + 虾滑 → 放入竹蒸笼蒸熟 → 装盘！',
+};
+
 function interactHintIcon(hint: string): string {
   if (hint.includes('切菜')) return '🔪';
   if (hint.includes('洗')) return '🫧';
@@ -241,14 +258,14 @@ export class UIController {
     }
   }
 
-  showToast(message: string): void {
+  showToast(message: string, durationMs = 2600): void {
     this.toastEl.textContent = message;
     this.toastEl.classList.remove('hidden');
     if (this.toastTimer !== null) clearTimeout(this.toastTimer);
     this.toastTimer = window.setTimeout(() => {
       this.toastEl.classList.add('hidden');
       this.toastTimer = null;
-    }, 2600);
+    }, durationMs);
   }
 
   setConnected(connected: boolean): void {
@@ -466,6 +483,8 @@ export class UIController {
     }
 
     const starsMap = this.loadStars();
+    const totalStars = LEVELS.reduce((acc, l) => acc + (starsMap[l.id] ?? 0), 0);
+    el<HTMLElement>('lobby-total-stars').textContent = `⭐ ${totalStars} / ${LEVELS.length * 3}`;
     const levelList = el<HTMLElement>('level-list');
     levelList.innerHTML = '';
     const isHost = localSeat === room.hostSeat;
@@ -639,6 +658,11 @@ export class UIController {
         cardBody.append(barBg, head);
 
         ticket.append(cardBody, ingsDiv);
+        ticket.title = '点击查看这道菜的做法步骤';
+        ticket.addEventListener('click', () => {
+          const tip = DISH_STEPS_HINT[ord.dishId];
+          if (tip) this.showToast(tip, 3600);
+        });
         this.hudOrders.appendChild(ticket);
       }
 
