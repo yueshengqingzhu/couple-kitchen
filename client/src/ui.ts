@@ -3,9 +3,11 @@ import {
   EMOTE_DEFS,
   INGREDIENT_META,
   LEVELS,
+  getLevelById,
   type ApronColor,
   type ChefAppearance,
   type DishComponent,
+  type DishId,
   type EmoteId,
   type GameSnapshot,
   type HatStyle,
@@ -25,21 +27,46 @@ const HATS: Array<{ id: HatStyle; icon: string; label: string }> = [
   { id: 'bow', icon: '🎀', label: '蝴蝶结' },
 ];
 
-const COMP_LABELS: Record<DishComponent, string> = {
-  bun: '面包',
-  nori: '海苔',
-  lettuce_chopped: '切生菜',
-  tomato_chopped: '切番茄',
-  salmon_chopped: '切三文鱼',
-  cucumber_chopped: '切黄瓜',
-  patty_cooked: '煎肉饼',
-  rice_cooked: '米饭',
-  stir_fry_tomato_egg: '炒番茄蛋',
-  tomato_egg_soup: '蛋花汤',
-  tomato_beef_hotpot: '番茄肥牛',
-  mushroom_shrimp_hotpot: '菌菇虾滑',
-  deluxe_hotpot: '全家福锅',
+const DISH_ICONS: Record<DishId, string> = {
+  classic_burger: '🍔',
+  garden_burger: '🍔',
+  tomato_egg_rice: '🍛',
+  tomato_egg_soup: '🍲',
+  salmon_sushi: '🍣',
+  cucumber_roll: '🍙',
+  combo_sushi: '🍱',
+  tomato_beef_hotpot: '🥘',
+  mushroom_shrimp_hotpot: '🍲',
+  deluxe_hotpot: '🫕',
 };
+
+const COMP_LABELS: Record<DishComponent, string> = {
+  bun: '🍞面包',
+  nori: '🌿海苔',
+  lettuce_chopped: '🥬切生菜',
+  tomato_chopped: '🍅切番茄',
+  salmon_chopped: '🐟切三文鱼',
+  cucumber_chopped: '🥒切黄瓜',
+  patty_cooked: '🥩煎肉饼',
+  rice_cooked: '🍚米饭',
+  stir_fry_tomato_egg: '🍳炒番茄蛋',
+  tomato_egg_soup: '🍲蛋花汤',
+  tomato_beef_hotpot: '🥩番茄肥牛',
+  mushroom_shrimp_hotpot: '🍄菌菇虾滑',
+  deluxe_hotpot: '🦐全家福锅',
+};
+
+function interactHintIcon(hint: string): string {
+  if (hint.includes('切菜')) return '🔪';
+  if (hint.includes('洗')) return '🫧';
+  if (hint.includes('灭火')) return '🧯';
+  if (hint.includes('出餐')) return '🛎️';
+  if (hint.includes('装盘')) return '🍽️';
+  if (hint.includes('下锅') || hint.includes('锅')) return '🍳';
+  if (hint.includes('倒掉')) return '🗑️';
+  if (hint.includes('放')) return '📥';
+  return '✋';
+}
 
 export interface PlayerProfile {
   nickname: string;
@@ -101,7 +128,6 @@ export class UIController {
   private lastRoom: RoomState | null = null;
   private localSeat: 0 | 1 = 0;
 
-  // Cached HUD refs
   private screenHome = el<HTMLElement>('screen-home');
   private screenLobby = el<HTMLElement>('screen-lobby');
   private screenGame = el<HTMLElement>('screen-game');
@@ -111,13 +137,17 @@ export class UIController {
   private nicknameInput = el<HTMLInputElement>('nickname-input');
   private hudOrders = el<HTMLElement>('hud-orders');
   private hudTimer = el<HTMLElement>('hud-timer');
+  private hudTimerText = el<HTMLElement>('hud-timer-text');
   private hudScore = el<HTMLElement>('hud-score');
   private hudCombo = el<HTMLElement>('hud-combo');
+  private hudStarFill = el<HTMLElement>('hud-star-fill');
+  private hudStarIcons = el<HTMLElement>('hud-star-icons');
   private btnMute = el<HTMLButtonElement>('btn-mute');
   private btnSwitchChef = el<HTMLButtonElement>('btn-switch-chef');
   private btnDashThrow = el<HTMLButtonElement>('btn-dash-throw');
   private dashIcon = el<HTMLElement>('dash-icon');
   private dashLabel = el<HTMLElement>('dash-label');
+  private interactIcon = el<HTMLElement>('interact-icon');
   private interactLabel = el<HTMLElement>('interact-label');
   private pauseOverlay = el<HTMLElement>('pause-overlay');
   private pauseTitle = el<HTMLElement>('pause-title');
@@ -203,7 +233,7 @@ export class UIController {
   }
 
   setConnected(connected: boolean): void {
-    this.connBadge.textContent = connected ? '● 已连接联机服务' : '○ 重连服务器中…';
+    this.connBadge.textContent = connected ? '● 已连接 3D 联机服' : '○ 重连服务器中…';
     this.connBadge.classList.toggle('online', connected);
     this.connBadge.classList.toggle('offline', !connected);
   }
@@ -221,7 +251,7 @@ export class UIController {
     const previewHat = el<HTMLElement>('preview-hat');
 
     const renderPickers = () => {
-      preview.style.background = this.profile.appearance.color;
+      preview.style.background = safeColor(this.profile.appearance.color);
       previewHat.textContent = HATS.find((h) => h.id === this.profile.appearance.hat)?.icon ?? '👨‍🍳';
 
       colorContainer.innerHTML = '';
@@ -389,7 +419,7 @@ export class UIController {
       const card = document.createElement('div');
       if (!p) {
         card.className = 'player-slot empty';
-        card.textContent = '等待另一半加入房间…（可先点下方单人练习）';
+        card.textContent = '等待另一半加入房间…（也可直接点下方单人练习）';
       } else {
         const hatIcon = HATS.find((h) => h.id === p.appearance.hat)?.icon ?? '👨‍🍳';
         card.className = 'player-slot';
@@ -424,13 +454,21 @@ export class UIController {
       const starStr = '★'.repeat(best) + '☆'.repeat(3 - best);
       const card = document.createElement('button');
       card.className = `level-card ${room.levelId === lvl.id ? 'selected' : ''}`;
-      card.innerHTML = `
-        <div class="level-card-top">
-          <span>${lvl.id}. ${lvl.name}</span>
-          <span class="level-stars">${starStr}</span>
-        </div>
-        <div class="level-sub">${lvl.subtitle}</div>
-      `;
+
+      const top = document.createElement('div');
+      top.className = 'level-card-top';
+      const title = document.createElement('span');
+      title.textContent = `${lvl.id}. ${lvl.name}`;
+      const stars = document.createElement('span');
+      stars.className = 'level-stars';
+      stars.textContent = starStr;
+      top.append(title, stars);
+
+      const sub = document.createElement('div');
+      sub.className = 'level-sub';
+      sub.textContent = lvl.subtitle;
+
+      card.append(top, sub);
       card.addEventListener('click', () => {
         if (isHost) this.handlers.onSelectLevel(lvl.id);
         else this.showToast('由房主切换关卡哦');
@@ -454,8 +492,8 @@ export class UIController {
   renderHud(snapshot: GameSnapshot, localSeat: 0 | 1): void {
     const mins = Math.floor(snapshot.timeRemaining / 60);
     const secs = Math.floor(snapshot.timeRemaining % 60);
-    this.hudTimer.textContent = `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
-    this.hudTimer.classList.toggle('urgent', snapshot.timeRemaining <= 20);
+    this.hudTimerText.textContent = `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
+    this.hudTimer.classList.toggle('urgent', snapshot.timeRemaining <= 30);
 
     this.hudScore.textContent = String(snapshot.score);
     if (snapshot.combo >= 2) {
@@ -465,11 +503,23 @@ export class UIController {
       this.hudCombo.classList.add('hidden');
     }
 
+    // Live 1/2/3 star progress bar
+    const lvl = getLevelById(snapshot.levelId);
+    if (lvl) {
+      const [s1, s2, s3] = lvl.starThresholds;
+      const stars = snapshot.score >= s3 ? 3 : snapshot.score >= s2 ? 2 : snapshot.score >= s1 ? 1 : 0;
+      const pct = Math.min(100, (snapshot.score / s3) * 100);
+      this.hudStarFill.style.width = `${pct}%`;
+      this.hudStarIcons.textContent = '★'.repeat(stars) + '☆'.repeat(3 - stars);
+    }
+
     this.btnSwitchChef.classList.toggle('hidden', !snapshot.soloMode);
 
     const activeSeat = snapshot.soloMode ? snapshot.activeSoloChef : localSeat;
     const chef = snapshot.chefs[activeSeat];
-    this.interactLabel.textContent = chef.interactHint || '交互';
+    const hint = chef.interactHint || '交互';
+    this.interactLabel.textContent = hint;
+    this.interactIcon.textContent = interactHintIcon(hint);
 
     const canThrow =
       chef.holding?.kind === 'ingredient' &&
@@ -480,36 +530,55 @@ export class UIController {
       ? `扔${INGREDIENT_META[chef.holding!.kind === 'ingredient' ? chef.holding!.ingredient : 'tomato'].label}`
       : '冲刺';
 
-    // Reconcile order cards in place by order.id for smooth CSS bar transitions
+    // Reconcile hanging Overcooked paper order tickets in place by order.id
     const activeIds = new Set(snapshot.orders.map((o) => o.id));
     for (const child of Array.from(this.hudOrders.children)) {
       const id = (child as HTMLElement).dataset.orderId;
       if (!id || !activeIds.has(id)) child.remove();
     }
+
     for (const ord of snapshot.orders) {
       const recipe = DISH_RECIPES[ord.dishId];
       const pct = Math.max(0, Math.min(100, (ord.timeRemaining / ord.maxTime) * 100));
-      const barColor = pct > 50 ? '#2ec4b6' : pct > 25 ? '#ffbe0b' : '#ff595e';
-      let card = this.hudOrders.querySelector<HTMLElement>(`[data-order-id="${ord.id}"]`);
-      if (!card) {
-        card = document.createElement('div');
-        card.className = 'order-card';
-        card.dataset.orderId = ord.id;
-        const nameDiv = document.createElement('div');
-        nameDiv.className = 'order-name';
-        nameDiv.textContent = recipe.name;
-        const reqsDiv = document.createElement('div');
-        reqsDiv.className = 'order-reqs';
-        reqsDiv.textContent = recipe.requiredItems.map((c) => COMP_LABELS[c]).join(' + ');
+      const barColor = pct > 50 ? '#2ec4b6' : pct > 25 ? '#ffbe0b' : '#e63946';
+
+      let ticket = this.hudOrders.querySelector<HTMLElement>(`[data-order-id="${ord.id}"]`);
+      if (!ticket) {
+        ticket = document.createElement('div');
+        ticket.className = 'order-ticket';
+        ticket.dataset.orderId = ord.id;
+
         const barBg = document.createElement('div');
-        barBg.className = 'order-bar-bg';
+        barBg.className = 'ticket-bar-bg';
         const barFill = document.createElement('div');
-        barFill.className = 'order-bar-fill';
+        barFill.className = 'ticket-bar-fill';
         barBg.appendChild(barFill);
-        card.append(nameDiv, reqsDiv, barBg);
-        this.hudOrders.appendChild(card);
+
+        const head = document.createElement('div');
+        head.className = 'ticket-head';
+        const iconSpan = document.createElement('span');
+        iconSpan.className = 'ticket-dish-icon';
+        iconSpan.textContent = DISH_ICONS[ord.dishId];
+        const nameDiv = document.createElement('div');
+        nameDiv.className = 'ticket-name';
+        nameDiv.textContent = recipe.name;
+        head.append(iconSpan, nameDiv);
+
+        const ingsDiv = document.createElement('div');
+        ingsDiv.className = 'ticket-ings';
+        for (const comp of recipe.requiredItems) {
+          const chip = document.createElement('span');
+          chip.className = 'ing-chip';
+          chip.textContent = COMP_LABELS[comp];
+          ingsDiv.appendChild(chip);
+        }
+
+        ticket.append(barBg, head, ingsDiv);
+        this.hudOrders.appendChild(ticket);
       }
-      const fill = card.querySelector<HTMLElement>('.order-bar-fill');
+
+      ticket.classList.toggle('panic', pct <= 25);
+      const fill = ticket.querySelector<HTMLElement>('.ticket-bar-fill');
       if (fill) {
         fill.style.width = `${pct}%`;
         fill.style.background = barColor;

@@ -31,7 +31,7 @@ const client = new GameClient({
   onJoined(room, seat) {
     localReady = room.players.find((p) => p.seat === seat)?.ready ?? false;
     ui.renderRoom(room, seat);
-    // Clean URL room param so refresh doesn't fight manual leave
+    if (room.phase !== 'lobby') renderer.resize();
     if (window.location.search.includes('room=')) {
       window.history.replaceState({}, '', '/');
     }
@@ -41,6 +41,11 @@ const client = new GameClient({
     ui.renderRoom(room, client.seat);
     if (room.phase !== 'lobby') {
       renderer.resize();
+    }
+    if (room.phase === 'playing') {
+      sound.startBgm();
+    } else {
+      sound.stopBgm();
     }
     if (room.phase === 'resuming') {
       sound.play('countdown');
@@ -53,6 +58,8 @@ const client = new GameClient({
         sound.play(ev.type);
       }
     }
+    sound.setUrgentTempo(snapshot.timeRemaining <= 30);
+
     const now = performance.now();
     if (now - lastHudRenderMs > 80) {
       lastHudRenderMs = now;
@@ -60,6 +67,7 @@ const client = new GameClient({
     }
   },
   onSummary(summary, room) {
+    sound.stopBgm();
     sound.play('match_end');
     ui.renderRoom(room, client.seat);
     ui.showResults(summary);
@@ -92,12 +100,15 @@ const ui = new UIController(
       client.send({ type: 'start_match', soloPractice });
     },
     onLeaveRoom() {
+      sound.stopBgm();
       client.send({ type: 'leave_room' });
     },
     onEndEarly() {
+      sound.stopBgm();
       client.send({ type: 'end_match_early' });
     },
     onReturnToLobby() {
+      sound.stopBgm();
       client.send({ type: 'return_to_lobby' });
     },
     onRematch() {
@@ -130,7 +141,6 @@ const ui = new UIController(
   sound.isMuted()
 );
 
-// Wire touch joystick zone & keyboard fallback
 const joystickZone = document.getElementById('joystick-zone')!;
 input.attachTouchZone(joystickZone);
 input.attachKeyboard();
@@ -138,7 +148,6 @@ input.attachKeyboard();
 window.addEventListener('resize', () => renderer.resize());
 window.addEventListener('orientationchange', () => setTimeout(() => renderer.resize(), 150));
 
-// Send player inputs at 30Hz while playing
 window.setInterval(() => {
   if (client.room?.phase === 'playing') {
     const polled = input.pollInput();
@@ -146,7 +155,6 @@ window.setInterval(() => {
   }
 }, 33);
 
-// 60fps interpolated render loop
 function frame(nowMs: number): void {
   if (client.room && client.room.phase !== 'lobby') {
     const snap = client.getInterpolatedSnapshot(nowMs);

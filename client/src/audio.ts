@@ -2,9 +2,27 @@ import type { GameEventType } from '@couple-kitchen/shared';
 
 const MUTE_KEY = 'ck_audio_muted';
 
+// Cheerful Overcooked-inspired playful kitchen marimba melody (C major bouncy groove)
+const MELODY_NOTES = [
+  523.25, 659.25, 783.99, 659.25, 880.0, 783.99, 659.25, 587.33,
+  523.25, 587.33, 659.25, 783.99, 880.0, 0, 783.99, 0,
+  698.46, 880.0, 1046.5, 880.0, 783.99, 659.25, 587.33, 659.25,
+  523.25, 659.25, 587.33, 493.88, 523.25, 0, 0, 0,
+];
+const BASS_NOTES = [
+  130.81, 0, 196.0, 0, 146.83, 0, 196.0, 0,
+  130.81, 0, 164.81, 0, 174.61, 0, 196.0, 0,
+  174.61, 0, 220.0, 0, 196.0, 0, 164.81, 0,
+  146.83, 0, 196.0, 0, 130.81, 0, 196.0, 0,
+];
+
 export class SoundEngine {
   private ctx: AudioContext | null = null;
   private muted: boolean;
+  private bgmTimer: number | null = null;
+  private bgmStep = 0;
+  private bgmRunning = false;
+  private bgmUrgent = false;
 
   constructor() {
     this.muted = this.loadMute();
@@ -24,6 +42,8 @@ export class SoundEngine {
 
   setMuted(muted: boolean): void {
     this.muted = muted;
+    if (muted) this.stopBgmTimer();
+    else if (this.bgmRunning) this.scheduleBgmLoop();
     try {
       localStorage.setItem(MUTE_KEY, muted ? '1' : '0');
     } catch {
@@ -34,12 +54,61 @@ export class SoundEngine {
   unlock(): void {
     if (this.muted) return;
     if (!this.ctx && typeof window !== 'undefined') {
-      const AC = window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
+      const AC =
+        window.AudioContext ||
+        (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
       if (AC) this.ctx = new AC();
     }
     if (this.ctx && this.ctx.state === 'suspended') {
       void this.ctx.resume();
     }
+    if (this.bgmRunning && this.bgmTimer === null) {
+      this.scheduleBgmLoop();
+    }
+  }
+
+  startBgm(): void {
+    this.bgmRunning = true;
+    this.bgmStep = 0;
+    if (!this.muted) this.scheduleBgmLoop();
+  }
+
+  stopBgm(): void {
+    this.bgmRunning = false;
+    this.bgmUrgent = false;
+    this.stopBgmTimer();
+  }
+
+  setUrgentTempo(urgent: boolean): void {
+    if (this.bgmUrgent === urgent) return;
+    this.bgmUrgent = urgent;
+    if (this.bgmRunning && !this.muted) {
+      this.stopBgmTimer();
+      this.scheduleBgmLoop();
+    }
+  }
+
+  private stopBgmTimer(): void {
+    if (this.bgmTimer !== null) {
+      clearInterval(this.bgmTimer);
+      this.bgmTimer = null;
+    }
+  }
+
+  private scheduleBgmLoop(): void {
+    if (typeof window === 'undefined' || this.bgmTimer !== null) return;
+    const stepMs = this.bgmUrgent ? 170 : 220; // speeds up noticeably in final 30s!
+    this.bgmTimer = window.setInterval(() => {
+      if (this.muted || !this.ctx || this.ctx.state !== 'running') return;
+      const idx = this.bgmStep % MELODY_NOTES.length;
+      const mel = MELODY_NOTES[idx];
+      const bass = BASS_NOTES[idx];
+      if (mel > 0) this.tone(mel, 0.14, 'triangle', 0.042);
+      if (bass > 0) this.tone(bass, 0.18, 'sine', 0.055);
+      // Light rhythmic kitchen woodblock tick
+      if (idx % 2 === 1) this.tone(idx % 4 === 1 ? 920 : 1240, 0.025, 'square', 0.015);
+      this.bgmStep++;
+    }, stepMs);
   }
 
   private tone(
@@ -50,7 +119,7 @@ export class SoundEngine {
     delay = 0,
     endFreq?: number
   ): void {
-    if (this.muted || !this.ctx) return;
+    if (this.muted || !this.ctx || this.ctx.state !== 'running') return;
     const now = this.ctx.currentTime + delay;
     const osc = this.ctx.createOscillator();
     const gain = this.ctx.createGain();
@@ -60,7 +129,7 @@ export class SoundEngine {
       osc.frequency.exponentialRampToValueAtTime(Math.max(40, endFreq), now + duration);
     }
     gain.gain.setValueAtTime(0.001, now);
-    gain.gain.linearRampToValueAtTime(gainPeak, now + 0.015);
+    gain.gain.linearRampToValueAtTime(gainPeak, now + 0.012);
     gain.gain.exponentialRampToValueAtTime(0.001, now + duration);
     osc.connect(gain);
     gain.connect(this.ctx.destination);
@@ -68,74 +137,100 @@ export class SoundEngine {
     osc.stop(now + duration + 0.02);
   }
 
+  private noiseBurst(duration: number, gainPeak = 0.08): void {
+    if (this.muted || !this.ctx || this.ctx.state !== 'running') return;
+    const len = Math.floor(this.ctx.sampleRate * duration);
+    const buffer = this.ctx.createBuffer(1, len, this.ctx.sampleRate);
+    const data = buffer.getChannelData(0);
+    for (let i = 0; i < len; i++) data[i] = Math.random() * 2 - 1;
+    const src = this.ctx.createBufferSource();
+    src.buffer = buffer;
+    const filter = this.ctx.createBiquadFilter();
+    filter.type = 'bandpass';
+    filter.frequency.value = 1800;
+    const gain = this.ctx.createGain();
+    const now = this.ctx.currentTime;
+    gain.gain.setValueAtTime(gainPeak, now);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + duration);
+    src.connect(filter);
+    filter.connect(gain);
+    gain.connect(this.ctx.destination);
+    src.start(now);
+  }
+
   play(eventType: GameEventType | 'countdown' | 'match_end'): void {
-    if (this.muted) return;
-    this.unlock();
-    if (!this.ctx) return;
+    if (this.muted || !this.ctx || this.ctx.state !== 'running') return;
 
     switch (eventType) {
       case 'pickup':
-        this.tone(420, 0.06, 'triangle', 0.1, 0, 560);
+        this.tone(420, 0.06, 'triangle', 0.11, 0, 620);
         break;
       case 'chop_done':
-        this.tone(520, 0.06, 'square', 0.08, 0, 660);
-        this.tone(720, 0.09, 'triangle', 0.1, 0.06);
+        this.noiseBurst(0.06, 0.07);
+        this.tone(540, 0.07, 'triangle', 0.1, 0, 740);
+        this.tone(820, 0.1, 'triangle', 0.11, 0.06);
         break;
       case 'wash_done':
-        this.tone(580, 0.08, 'sine', 0.1, 0, 880);
-        this.tone(920, 0.12, 'sine', 0.1, 0.08);
+        this.tone(620, 0.08, 'sine', 0.11, 0, 960);
+        this.tone(1040, 0.14, 'sine', 0.11, 0.08);
         break;
       case 'cook_done':
-        this.tone(660, 0.1, 'triangle', 0.14, 0);
-        this.tone(880, 0.16, 'triangle', 0.15, 0.1);
+        this.tone(740, 0.09, 'triangle', 0.15, 0);
+        this.tone(987.77, 0.18, 'triangle', 0.16, 0.09);
         break;
       case 'burn_fire':
-        this.tone(520, 0.12, 'sawtooth', 0.12, 0, 380);
-        this.tone(520, 0.14, 'sawtooth', 0.12, 0.15, 340);
+        this.noiseBurst(0.18, 0.09);
+        this.tone(580, 0.11, 'sawtooth', 0.12, 0, 420);
+        this.tone(580, 0.13, 'sawtooth', 0.12, 0.14, 360);
         break;
       case 'extinguish_done':
-        this.tone(320, 0.18, 'triangle', 0.12, 0, 740);
+        this.noiseBurst(0.22, 0.1);
+        this.tone(360, 0.18, 'triangle', 0.12, 0, 780);
         break;
       case 'deliver_success':
-        this.tone(523, 0.09, 'triangle', 0.15, 0);
-        this.tone(659, 0.09, 'triangle', 0.15, 0.08);
-        this.tone(784, 0.12, 'triangle', 0.16, 0.16);
-        this.tone(1046, 0.22, 'triangle', 0.18, 0.25);
+        // Service bell ding + triumphant chord!
+        this.tone(1318.5, 0.16, 'sine', 0.14, 0);
+        this.tone(523.25, 0.09, 'triangle', 0.15, 0.04);
+        this.tone(659.25, 0.09, 'triangle', 0.15, 0.11);
+        this.tone(783.99, 0.12, 'triangle', 0.16, 0.18);
+        this.tone(1046.5, 0.24, 'triangle', 0.18, 0.26);
         break;
       case 'deliver_fail':
       case 'order_expired':
-        this.tone(260, 0.14, 'sawtooth', 0.11, 0, 170);
-        this.tone(180, 0.2, 'sawtooth', 0.11, 0.14, 120);
+        this.tone(250, 0.14, 'sawtooth', 0.11, 0, 165);
+        this.tone(175, 0.22, 'sawtooth', 0.11, 0.14, 115);
         break;
       case 'invalid_combo':
-        this.tone(220, 0.08, 'square', 0.07, 0, 180);
+        this.tone(230, 0.07, 'square', 0.07, 0, 180);
         break;
       case 'dash':
-        this.tone(300, 0.1, 'sine', 0.09, 0, 620);
+        this.noiseBurst(0.08, 0.05);
+        this.tone(300, 0.1, 'sine', 0.09, 0, 650);
         break;
       case 'bump':
-        this.tone(190, 0.1, 'triangle', 0.16, 0, 95);
+        this.tone(210, 0.11, 'triangle', 0.17, 0, 90);
         break;
       case 'throw':
-        this.tone(360, 0.12, 'sine', 0.11, 0, 720);
+        this.tone(380, 0.11, 'sine', 0.11, 0, 760);
         break;
       case 'catch':
-        this.tone(620, 0.08, 'triangle', 0.13, 0, 930);
+        this.tone(640, 0.08, 'triangle', 0.14, 0, 960);
         break;
       case 'splash':
+        this.noiseBurst(0.14, 0.08);
         this.tone(440, 0.18, 'sine', 0.12, 0, 140);
         break;
       case 'emote':
-        this.tone(700, 0.07, 'sine', 0.11, 0, 980);
+        this.tone(720, 0.07, 'sine', 0.12, 0, 1020);
         break;
       case 'countdown':
-        this.tone(540, 0.08, 'triangle', 0.12);
+        this.tone(587.33, 0.09, 'triangle', 0.13);
         break;
       case 'match_end':
-        this.tone(523, 0.12, 'triangle', 0.15, 0);
-        this.tone(659, 0.12, 'triangle', 0.15, 0.12);
-        this.tone(784, 0.12, 'triangle', 0.15, 0.24);
-        this.tone(1046, 0.35, 'triangle', 0.18, 0.36);
+        this.tone(523.25, 0.12, 'triangle', 0.15, 0);
+        this.tone(659.25, 0.12, 'triangle', 0.15, 0.12);
+        this.tone(783.99, 0.12, 'triangle', 0.15, 0.24);
+        this.tone(1046.5, 0.36, 'triangle', 0.18, 0.36);
         break;
     }
   }
