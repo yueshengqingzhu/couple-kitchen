@@ -60,6 +60,9 @@ export class ChefRig3D {
   private smileMesh: THREE.Mesh;
   private panicMouthMesh: THREE.Mesh;
   private knifeGroup = new THREE.Group();
+  private chopSlashMesh: THREE.Mesh;
+  private dizzyGroup = new THREE.Group();
+  private sweatDrop: THREE.Mesh;
   private holdAnchor = new THREE.Group();
   private ringMesh: THREE.Mesh;
   private apronFront: THREE.Mesh;
@@ -74,10 +77,13 @@ export class ChefRig3D {
   private currentEmoteId: EmoteId | null = null;
   private currentAngle = 0;
   private popImpulse = 0;
+  private dizzyTimer = 0;
   private walkPhase = 0;
   private blinkTimer = 2.5;
 
   constructor(initialColor = '#ff7b7b') {
+    // Chunky Overcooked 2 vinyl-toy scale so chefs stand out vividly!
+    this.bodyPivot.scale.setScalar(1.18);
     this.root.add(this.bodyPivot);
 
     // Soft grounded contact shadow disc so the figurine never looks floaty
@@ -189,6 +195,44 @@ export class ChefRig3D {
     this.knifeGroup.visible = false;
     this.rightArm.add(this.knifeGroup);
 
+    // Cartoon white slash blur arc while chopping!
+    this.chopSlashMesh = new THREE.Mesh(
+      new THREE.RingGeometry(0.18, 0.34, 14, 1, -0.8, 1.8),
+      new THREE.MeshBasicMaterial({
+        color: 0xffffff,
+        transparent: true,
+        opacity: 0.72,
+        side: THREE.DoubleSide,
+      })
+    );
+    this.chopSlashMesh.rotation.y = Math.PI / 2;
+    this.chopSlashMesh.position.set(0.28, 0.14, 0.52);
+    this.chopSlashMesh.visible = false;
+    this.torsoGroup.add(this.chopSlashMesh);
+
+    // Orbiting dizzy stars when bumped by partner!
+    this.dizzyGroup.position.set(0, 1.24, 0);
+    for (let i = 0; i < 3; i++) {
+      const a = (i / 3) * Math.PI * 2;
+      const star = new THREE.Mesh(
+        G_SPHERE,
+        clayMat(0xffd166, { emissive: 0xffb703, emissiveIntensity: 1.0, roughness: 0.2 })
+      );
+      star.scale.setScalar(0.065);
+      star.position.set(Math.cos(a) * 0.32, 0, Math.sin(a) * 0.32);
+      this.dizzyGroup.add(star);
+    }
+    this.dizzyGroup.visible = false;
+    this.torsoGroup.add(this.dizzyGroup);
+
+    // Cartoon blue panic sweat drop on temple when kitchen catches fire!
+    this.sweatDrop = new THREE.Mesh(G_CONE, glossyMat(0x4cc9f0, 0.12));
+    this.sweatDrop.scale.set(0.048, 0.12, 0.048);
+    this.sweatDrop.position.set(0.32, 0.16, 0.16);
+    this.sweatDrop.rotation.z = -0.3;
+    this.sweatDrop.visible = false;
+    this.headGroup.add(this.sweatDrop);
+
     // Sculpted Chibi Head (larger readable Overcooked proportions!)
     this.headGroup.position.set(0, 0.52, 0);
     this.torsoGroup.add(this.headGroup);
@@ -279,11 +323,11 @@ export class ChefRig3D {
     this.holdAnchor.position.set(0, 0.04, 0.54);
     this.torsoGroup.add(this.holdAnchor);
 
-    // Floating nickname plate
+    // Floating nickname plate (cleanly above puffy chef hat even at 40° pitch)
     const nameMat = new THREE.SpriteMaterial({ transparent: true, depthTest: false });
     this.nameSprite = new THREE.Sprite(nameMat);
-    this.nameSprite.scale.set(1.22, 0.3, 1);
-    this.nameSprite.position.set(0, 1.56, 0);
+    this.nameSprite.scale.set(1.25, 0.31, 1);
+    this.nameSprite.position.set(0, 2.04, 0);
     this.nameSprite.renderOrder = 20;
     this.root.add(this.nameSprite);
 
@@ -291,7 +335,7 @@ export class ChefRig3D {
     const emoteMat = new THREE.SpriteMaterial({ transparent: true, depthTest: false });
     this.emoteSprite = new THREE.Sprite(emoteMat);
     this.emoteSprite.scale.set(1.75, 0.65, 1);
-    this.emoteSprite.position.set(0, 2.22, 0);
+    this.emoteSprite.position.set(0, 2.66, 0);
     this.emoteSprite.visible = false;
     this.emoteSprite.renderOrder = 30;
     this.root.add(this.emoteSprite);
@@ -434,6 +478,11 @@ export class ChefRig3D {
     this.emoteSprite.visible = true;
   }
 
+  triggerBumpDizzy(): void {
+    this.dizzyTimer = 1.2;
+    this.popImpulse = 1.0;
+  }
+
   update(
     chef: ChefState,
     isControlled: boolean,
@@ -447,6 +496,19 @@ export class ChefRig3D {
     this.syncEmote(chef);
 
     this.root.position.set(chef.x, 0, chef.y);
+
+    // Dizzy stars & fire panic sweat-drop
+    if (this.dizzyTimer > 0) {
+      this.dizzyTimer = Math.max(0, this.dizzyTimer - dt);
+      this.dizzyGroup.visible = true;
+      this.dizzyGroup.rotation.y = nowSec * 9;
+    } else {
+      this.dizzyGroup.visible = false;
+    }
+    this.sweatDrop.visible = hasActiveFire;
+    if (hasActiveFire) {
+      this.sweatDrop.position.y = 0.16 - ((nowSec * 1.4) % 0.14);
+    }
 
     // Expressive eye blinking + panic mouth when fire breaks out!
     this.blinkTimer -= dt;
@@ -479,22 +541,27 @@ export class ChefRig3D {
     const isDashing = chef.dashTimer > 0;
     const holdingHeavy = chef.holding?.kind === 'cookware';
 
+    const baseScale = 1.18;
     this.knifeGroup.visible = false;
+    this.chopSlashMesh.visible = false;
     this.torsoGroup.rotation.set(0, 0, 0);
     this.headGroup.rotation.set(0, 0, 0);
 
     if (chef.busyAction === 'chop') {
       this.knifeGroup.visible = true;
+      this.chopSlashMesh.visible = true;
       const chopWave = Math.sin(nowSec * 28);
+      this.chopSlashMesh.rotation.x = chopWave * 0.6;
+      (this.chopSlashMesh.material as THREE.MeshBasicMaterial).opacity = 0.35 + Math.abs(chopWave) * 0.45;
       this.rightArm.rotation.set(-1.18 + chopWave * 0.74, 0, -0.15);
       this.leftArm.rotation.set(-0.95, 0.2, 0.15);
       this.torsoGroup.rotation.x = 0.2 + chopWave * 0.06;
       this.headGroup.rotation.x = 0.24;
       this.bodyPivot.position.y = Math.abs(chopWave) * 0.045;
       this.bodyPivot.scale.set(
-        1 + Math.abs(chopWave) * 0.05,
-        1 - Math.abs(chopWave) * 0.06,
-        1 + Math.abs(chopWave) * 0.05
+        baseScale * (1 + Math.abs(chopWave) * 0.05),
+        baseScale * (1 - Math.abs(chopWave) * 0.06),
+        baseScale * (1 + Math.abs(chopWave) * 0.05)
       );
     } else if (chef.busyAction === 'wash') {
       const scrub = Math.sin(nowSec * 20);
@@ -503,14 +570,14 @@ export class ChefRig3D {
       this.torsoGroup.rotation.x = 0.2;
       this.torsoGroup.rotation.z = scrub * 0.08;
       this.bodyPivot.position.y = 0.02;
-      this.bodyPivot.scale.set(1, 1, 1);
+      this.bodyPivot.scale.setScalar(baseScale);
     } else if (chef.busyAction === 'extinguish') {
       const jitter = Math.sin(nowSec * 45) * 0.06;
       this.leftArm.rotation.set(-1.15 + jitter, 0.25, 0);
       this.rightArm.rotation.set(-1.15 - jitter, -0.25, 0);
       this.torsoGroup.rotation.x = -0.12 + jitter;
       this.bodyPivot.position.y = 0;
-      this.bodyPivot.scale.set(1.04, 0.96, 1.04);
+      this.bodyPivot.scale.set(baseScale * 1.04, baseScale * 0.96, baseScale * 1.04);
     } else if (isDashing) {
       this.walkPhase += dt * 32;
       this.torsoGroup.rotation.x = 0.42;
@@ -519,7 +586,7 @@ export class ChefRig3D {
       this.leftFoot.position.z = Math.sin(this.walkPhase) * 0.2;
       this.rightFoot.position.z = -Math.sin(this.walkPhase) * 0.2;
       this.bodyPivot.position.y = 0.08;
-      this.bodyPivot.scale.set(0.88, 1.12, 1.16);
+      this.bodyPivot.scale.set(baseScale * 0.88, baseScale * 1.12, baseScale * 1.16);
     } else if (isMoving) {
       this.walkPhase += dt * Math.min(24, speed * 5.2);
       const stride = Math.sin(this.walkPhase);
@@ -543,8 +610,8 @@ export class ChefRig3D {
         this.rightArm.rotation.set(stride * 0.85, 0, -0.12);
       }
 
-      const sx = 1 - bounce * 0.05 - popStretch * 0.5;
-      const sy = 1 + bounce * 0.07 + popStretch;
+      const sx = baseScale * (1 - bounce * 0.05 - popStretch * 0.5);
+      const sy = baseScale * (1 + bounce * 0.07 + popStretch);
       this.bodyPivot.scale.set(sx, sy, sx);
     } else {
       const breath = Math.sin(nowSec * 3.4 + chef.seat * 1.7);
@@ -559,8 +626,8 @@ export class ChefRig3D {
         this.leftArm.rotation.set(0.06, 0, 0.12 + breath * 0.04);
         this.rightArm.rotation.set(0.06, 0, -0.12 - breath * 0.04);
       }
-      const sy = 1 + breath * 0.025 + popStretch;
-      const sx = 1 - breath * 0.015 - popStretch * 0.5;
+      const sy = baseScale * (1 + breath * 0.025 + popStretch);
+      const sx = baseScale * (1 - breath * 0.015 - popStretch * 0.5);
       this.bodyPivot.scale.set(sx, sy, sx);
     }
 

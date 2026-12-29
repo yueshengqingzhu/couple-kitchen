@@ -75,18 +75,18 @@ export const DISH_SVGS: Record<DishId, string> = {
   </svg>`,
 };
 
-export const COMP_BADGES: Record<DishComponent, { label: string; dot: string }> = {
+export const COMP_BADGES: Record<DishComponent, { label: string; dot: string; prep?: string }> = {
   bun: { label: '面包', dot: '#f4a649' },
   nori: { label: '海苔', dot: '#163829' },
-  lettuce_chopped: { label: '切生菜', dot: '#52b788' },
-  tomato_chopped: { label: '切番茄', dot: '#ef233c' },
-  salmon_chopped: { label: '切三文鱼', dot: '#ff784f' },
-  cucumber_chopped: { label: '切黄瓜', dot: '#2d6a4f' },
-  patty_cooked: { label: '煎肉饼', dot: '#6f3318' },
-  rice_cooked: { label: '米饭', dot: '#e9ecef' },
-  stir_fry_tomato_egg: { label: '炒番茄蛋', dot: '#ffbe0b' },
-  tomato_egg_soup: { label: '蛋花汤', dot: '#ff5a36' },
-  tomato_beef_hotpot: { label: '番茄肥牛', dot: '#c1121f' },
-  mushroom_shrimp_hotpot: { label: '菌菇虾滑', dot: '#e9c46a' },
-  deluxe_hotpot: { label: '全家福锅', dot: '#ff4d6d' },
+  lettuce_chopped: { label: '生菜', dot: '#52b788', prep: '🔪' },
+  tomato_chopped: { label: '番茄', dot: '#ef233c', prep: '🔪' },
+  salmon_chopped: { label: '三文鱼', dot: '#ff784f', prep: '🔪' },
+  cucumber_chopped: { label: '黄瓜', dot: '#2d6a4f', prep: '🔪' },
+  patty_cooked: { label: '肉饼', dot: '#6f3318', prep: '🍳' },
+  rice_cooked: { label: '米饭', dot: '#e9ecef', prep: '🍲' },
+  stir_fry_tomato_egg: { label: '番茄蛋', dot: '#ffbe0b', prep: '🍳' },
+  tomato_egg_soup: { label: '蛋花汤', dot: '#ff5a36', prep: '🍲' },
+  tomato_beef_hotpot: { label: '番茄肥牛', dot: '#c1121f', prep: '🍲' },
+  mushroom_shrimp_hotpot: { label: '菌菇虾滑', dot: '#e9c46a', prep: '🍲' },
+  deluxe_hotpot: { label: '全家福', dot: '#ff4d6d', prep: '🍲' },
 };

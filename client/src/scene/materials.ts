@@ -6,86 +6,123 @@ export interface Theme3DPalette {
   ambient: number;
   floorA: string;
   floorB: string;
-  counterTopA: string;
-  counterTopB: string;
+  butcherA: string;
+  butcherB: string;
   cabinetBase: string;
   cabinetDark: string;
+  wallTile: string;
+  wallWainscot: string;
   trim: number;
   accent: number;
+  awningA: string;
+  awningB: string;
   surroundA: string;
   surroundB: string;
+  windowGlow: number;
+  signText: string;
 }
 
+// Rich, saturated, high-contrast Overcooked 2 color palettes (no washed-out white-on-white!)
 export const THEME_PALETTES: Record<LevelTheme, Theme3DPalette> = {
   burger: {
-    sky: 0x2b1b17,
-    ambient: 0xfff2df,
-    floorA: '#f7e5ce',
-    floorB: '#ebd0b0',
-    counterTopA: '#faf0e1',
-    counterTopB: '#efe0ca',
-    cabinetBase: '#c67d47',
-    cabinetDark: '#965629',
-    trim: 0x7a411d,
-    accent: 0xff6b6b,
-    surroundA: '#7a4b32',
-    surroundB: '#6b3f28',
+    sky: 0x2a1813,
+    ambient: 0xffebd2,
+    floorA: '#e8c49a',
+    floorB: '#d6ab7e',
+    butcherA: '#c9823e',
+    butcherB: '#b56e2d',
+    cabinetBase: '#3c7a67', // Classic diner sage-teal cabinets!
+    cabinetDark: '#265345',
+    wallTile: '#f5e6cc',
+    wallWainscot: '#8f4f28',
+    trim: 0x5c3018,
+    accent: 0xff595e,
+    awningA: '#e63946',
+    awningB: '#fff8eb',
+    surroundA: '#6e3f26',
+    surroundB: '#5c331d',
+    windowGlow: 0xffe8a3,
+    signText: '恋爱汉堡屋',
   },
   river: {
-    sky: 0x1b3746,
-    ambient: 0xf4fcff,
-    floorA: '#f5ebd6',
-    floorB: '#e6d6b5',
-    counterTopA: '#f6ead3',
-    counterTopB: '#e7d4b3',
-    cabinetBase: '#b07a4a',
-    cabinetDark: '#82542d',
-    trim: 0x623d1e,
+    sky: 0x163140,
+    ambient: 0xeaf8ff,
+    floorA: '#e4d0aa',
+    floorB: '#d1b98e',
+    butcherA: '#c48341',
+    butcherB: '#ae6d2e',
+    cabinetBase: '#3b7ea1',
+    cabinetDark: '#255570',
+    wallTile: '#edf6f9',
+    wallWainscot: '#7d5230',
+    trim: 0x4f3119,
     accent: 0x2ec4b6,
-    surroundA: '#5f8d4e',
-    surroundB: '#537e43',
+    awningA: '#2a9d8f',
+    awningB: '#fff8eb',
+    surroundA: '#4e7d40',
+    surroundB: '#426b35',
+    windowGlow: 0xcaf0f8,
+    signText: '隔岸传菜摊',
   },
   sushi: {
-    sky: 0x1c2530,
-    ambient: 0xfff5e8,
-    floorA: '#f1e7cd',
-    floorB: '#e2d2b0',
-    counterTopA: '#efe2c7',
-    counterTopB: '#dfcea9',
-    cabinetBase: '#9e7850',
-    cabinetDark: '#6e5032',
-    trim: 0x523926,
+    sky: 0x19202b,
+    ambient: 0xffeede,
+    floorA: '#dec79b',
+    floorB: '#ccb180',
+    butcherA: '#b87e46',
+    butcherB: '#9e6733',
+    cabinetBase: '#8c3b32', // Warm Japanese lacquer red-brown
+    cabinetDark: '#5e231d',
+    wallTile: '#f3e7d1',
+    wallWainscot: '#5c3a24',
+    trim: 0x422818,
     accent: 0xff7b54,
-    surroundA: '#593e30',
-    surroundB: '#4c3427',
+    awningA: '#c1121f',
+    awningB: '#fdf0d5',
+    surroundA: '#4a3125',
+    surroundB: '#3d271d',
+    windowGlow: 0xffd6a5,
+    signText: '回转寿司屋',
   },
   hotpot: {
-    sky: 0x2e1312,
-    ambient: 0xffe9d9,
-    floorA: '#f7dec8',
-    floorB: '#e8c2a5',
-    counterTopA: '#f5dbc4',
-    counterTopB: '#e6c1a3',
-    cabinetBase: '#a83c32',
-    cabinetDark: '#75231c',
-    trim: 0x591813,
+    sky: 0x260f0e,
+    ambient: 0xffe0cc,
+    floorA: '#e0b795',
+    floorB: '#cc9c76',
+    butcherA: '#bd7636',
+    butcherB: '#a36026',
+    cabinetBase: '#9b2226',
+    cabinetDark: '#691417',
+    wallTile: '#f7dec3',
+    wallWainscot: '#66201a',
+    trim: 0x4a1410,
     accent: 0xffbe0b,
-    surroundA: '#5e221e',
-    surroundB: '#4f1b17',
+    awningA: '#9b2226',
+    awningB: '#ffd166',
+    surroundA: '#4d1b18',
+    surroundB: '#3f1512',
+    windowGlow: 0xffc870,
+    signText: '狭窄鸳鸯锅',
   },
   nightmarket: {
-    sky: 0x141728,
-    ambient: 0xffedd5,
-    floorA: '#eddac3',
-    floorB: '#ddc2a3',
-    counterTopA: '#f2dec5',
-    counterTopB: '#e1c6a6',
-    cabinetBase: '#8a522a',
-    cabinetDark: '#5e3418',
-    trim: 0x45240f,
+    sky: 0x101324,
+    ambient: 0xffe4c4,
+    floorA: '#d9bc98',
+    floorB: '#c4a47e',
+    butcherA: '#bd7a39',
+    butcherB: '#a16328',
+    cabinetBase: '#3d5a80',
+    cabinetDark: '#263a54',
+    wallTile: '#e8d7c3',
+    wallWainscot: '#4f321e',
+    trim: 0x3b2212,
     accent: 0xffd166,
-    surroundA: '#323652',
-    surroundB: '#292d45',
+    awningA: '#ff7b00',
+    awningB: '#fff3b0',
+    surroundA: '#262942',
+    surroundB: '#1d2036',
+    windowGlow: 0xffd166,
+    signText: '夜市大排档',
   },
 };
 
@@ -100,20 +137,22 @@ export function clayMat(
     emissiveIntensity?: number;
     transparent?: boolean;
     opacity?: number;
+    envMapIntensity?: number;
   } = {}
 ): THREE.MeshStandardMaterial {
-  const key = `clay:${color}_${opts.roughness ?? 0.56}_${opts.metalness ?? 0.06}_${opts.emissive ?? 0}_${opts.emissiveIntensity ?? 0}_${opts.opacity ?? 1}`;
+  const env = opts.envMapIntensity ?? 0.42;
+  const key = `clay:${color}_${opts.roughness ?? 0.58}_${opts.metalness ?? 0.05}_${opts.emissive ?? 0}_${opts.emissiveIntensity ?? 0}_${opts.opacity ?? 1}_${env}`;
   const cached = matCache.get(key);
   if (cached) return cached;
   const m = new THREE.MeshStandardMaterial({
     color,
-    roughness: opts.roughness ?? 0.56,
-    metalness: opts.metalness ?? 0.06,
+    roughness: opts.roughness ?? 0.58,
+    metalness: opts.metalness ?? 0.05,
     emissive: opts.emissive !== undefined ? new THREE.Color(opts.emissive) : new THREE.Color(0x000000),
     emissiveIntensity: opts.emissiveIntensity ?? 0,
     transparent: opts.transparent ?? false,
     opacity: opts.opacity ?? 1,
-    envMapIntensity: 0.75,
+    envMapIntensity: env,
   });
   matCache.set(key, m);
   return m;
@@ -127,7 +166,7 @@ export function glossyMat(color: number | string, roughness = 0.2): THREE.MeshSt
     color,
     roughness,
     metalness: 0.08,
-    envMapIntensity: 1.25,
+    envMapIntensity: 1.05,
   });
   matCache.set(key, m);
   return m;
@@ -141,7 +180,7 @@ export function metalMat(color: number | string, roughness = 0.24, metalness = 0
     color,
     roughness,
     metalness,
-    envMapIntensity: 1.4,
+    envMapIntensity: 1.35,
   });
   matCache.set(key, m);
   return m;
@@ -158,30 +197,20 @@ export function createFloorTexture(colorA: string, colorB: string): THREE.Canvas
     for (let x = 0; x < 2; x++) {
       const bx = x * half;
       const by = y * half;
-      const base = (x + y) % 2 === 0 ? colorA : colorB;
-      ctx.fillStyle = base;
+      ctx.fillStyle = (x + y) % 2 === 0 ? colorA : colorB;
       ctx.fillRect(bx, by, half, half);
 
-      // Soft bevel highlight & inner shadow for chunky ceramic kitchen tile feel
       const grad = ctx.createLinearGradient(bx, by, bx + half, by + half);
-      grad.addColorStop(0, 'rgba(255,255,255,0.16)');
-      grad.addColorStop(0.5, 'rgba(255,255,255,0)');
-      grad.addColorStop(1, 'rgba(92,58,33,0.12)');
+      grad.addColorStop(0, 'rgba(255,248,235,0.14)');
+      grad.addColorStop(0.55, 'rgba(0,0,0,0)');
+      grad.addColorStop(1, 'rgba(74,40,18,0.16)');
       ctx.fillStyle = grad;
       ctx.fillRect(bx + 6, by + 6, half - 12, half - 12);
 
-      // Subtle warm tile speckles
-      ctx.fillStyle = 'rgba(120, 78, 45, 0.06)';
-      for (let i = 0; i < 18; i++) {
-        const sx = bx + 16 + ((i * 73 + x * 31) % (half - 32));
-        const sy = by + 16 + ((i * 47 + y * 59) % (half - 32));
-        ctx.fillRect(sx, sy, 5, 5);
-      }
-
-      // Crisp warm grout lines
-      ctx.strokeStyle = 'rgba(105, 68, 40, 0.24)';
-      ctx.lineWidth = 8;
-      ctx.strokeRect(bx + 4, by + 4, half - 8, half - 8);
+      // Rich warm grout lines so tile grid pops crisply
+      ctx.strokeStyle = 'rgba(84, 48, 24, 0.34)';
+      ctx.lineWidth = 10;
+      ctx.strokeRect(bx + 5, by + 5, half - 10, half - 10);
     }
   }
   const tex = new THREE.CanvasTexture(canvas);
@@ -189,6 +218,139 @@ export function createFloorTexture(colorA: string, colorB: string): THREE.Canvas
   tex.wrapS = THREE.RepeatWrapping;
   tex.wrapT = THREE.RepeatWrapping;
   tex.anisotropy = 4;
+  return tex;
+}
+
+export function createButcherBlockTexture(colorA: string, colorB: string): THREE.CanvasTexture {
+  const canvas = document.createElement('canvas');
+  canvas.width = 256;
+  canvas.height = 256;
+  const ctx = canvas.getContext('2d')!;
+  const strips = 6;
+  const sh = 256 / strips;
+
+  for (let i = 0; i < strips; i++) {
+    ctx.fillStyle = i % 2 === 0 ? colorA : colorB;
+    ctx.fillRect(0, i * sh, 256, sh);
+    // Warm wood grain
+    ctx.strokeStyle = 'rgba(65, 32, 12, 0.14)';
+    ctx.lineWidth = 2.5;
+    ctx.beginPath();
+    ctx.moveTo(0, i * sh + sh * 0.45);
+    ctx.quadraticCurveTo(128, i * sh + sh * (i % 2 === 0 ? 0.65 : 0.25), 256, i * sh + sh * 0.5);
+    ctx.stroke();
+    // Strip glue seam
+    ctx.fillStyle = 'rgba(74, 38, 16, 0.24)';
+    ctx.fillRect(0, i * sh, 256, 3);
+  }
+  // Crisp outer wood edge bevel
+  ctx.strokeStyle = 'rgba(74, 38, 16, 0.35)';
+  ctx.lineWidth = 10;
+  ctx.strokeRect(5, 5, 246, 246);
+  ctx.strokeStyle = 'rgba(255, 236, 200, 0.26)';
+  ctx.lineWidth = 4;
+  ctx.strokeRect(12, 12, 232, 232);
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
+export function createSubwayWallTexture(tileColor: string, wainscot: string): THREE.CanvasTexture {
+  const canvas = document.createElement('canvas');
+  canvas.width = 512;
+  canvas.height = 512;
+  const ctx = canvas.getContext('2d')!;
+
+  // Upper glossy ceramic subway bricks (top 62%)
+  ctx.fillStyle = tileColor;
+  ctx.fillRect(0, 0, 512, 320);
+  const bw = 64;
+  const bh = 32;
+  ctx.strokeStyle = 'rgba(110, 82, 58, 0.25)';
+  ctx.lineWidth = 3;
+  for (let row = 0; row < 10; row++) {
+    const offset = (row % 2) * (bw / 2);
+    for (let col = -1; col < 9; col++) {
+      ctx.strokeRect(col * bw + offset, row * bh, bw, bh);
+    }
+  }
+
+  // Warm wood molding strip
+  ctx.fillStyle = '#5c3018';
+  ctx.fillRect(0, 316, 512, 18);
+
+  // Lower vertical wood wainscoting paneling
+  ctx.fillStyle = wainscot;
+  ctx.fillRect(0, 334, 512, 178);
+  for (let x = 0; x < 512; x += 32) {
+    ctx.fillStyle = 'rgba(30, 14, 6, 0.26)';
+    ctx.fillRect(x, 334, 4, 178);
+    ctx.fillStyle = 'rgba(255, 225, 190, 0.1)';
+    ctx.fillRect(x + 4, 334, 4, 178);
+  }
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.wrapS = THREE.RepeatWrapping;
+  tex.wrapT = THREE.ClampToEdgeWrapping;
+  return tex;
+}
+
+export function createChalkboardTexture(title: string): THREE.CanvasTexture {
+  const canvas = document.createElement('canvas');
+  canvas.width = 512;
+  canvas.height = 256;
+  const ctx = canvas.getContext('2d')!;
+
+  // Dark green-slate chalkboard
+  ctx.fillStyle = '#24362e';
+  ctx.fillRect(0, 0, 512, 256);
+
+  // Subtle chalk smudge
+  const grad = ctx.createRadialGradient(256, 128, 20, 256, 128, 240);
+  grad.addColorStop(0, 'rgba(255,255,255,0.08)');
+  grad.addColorStop(1, 'rgba(0,0,0,0.2)');
+  ctx.fillStyle = grad;
+  ctx.fillRect(0, 0, 512, 256);
+
+  // Hand-drawn dashed chalk border
+  ctx.strokeStyle = 'rgba(255, 244, 214, 0.65)';
+  ctx.lineWidth = 4;
+  ctx.setLineDash([12, 8]);
+  ctx.strokeRect(18, 18, 476, 220);
+  ctx.setLineDash([]);
+
+  ctx.fillStyle = '#ffd166';
+  ctx.font = '900 42px "PingFang SC", "Microsoft YaHei", sans-serif';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText(`★ ${title} ★`, 256, 92);
+
+  ctx.fillStyle = '#fff5e4';
+  ctx.font = '700 28px "PingFang SC", "Microsoft YaHei", sans-serif';
+  ctx.fillText('今日特供 · 现切现做 · 双人特惠', 256, 168);
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
+export function createAwningTexture(colorA: string, colorB: string): THREE.CanvasTexture {
+  const canvas = document.createElement('canvas');
+  canvas.width = 256;
+  canvas.height = 128;
+  const ctx = canvas.getContext('2d')!;
+  const stripes = 8;
+  const sw = 256 / stripes;
+  for (let i = 0; i < stripes; i++) {
+    ctx.fillStyle = i % 2 === 0 ? colorA : colorB;
+    ctx.fillRect(i * sw, 0, sw, 128);
+  }
+  ctx.fillStyle = 'rgba(0,0,0,0.14)';
+  ctx.fillRect(0, 108, 256, 20);
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
   return tex;
 }
 
@@ -204,8 +366,7 @@ export function createWoodPlankTexture(colorA: string, colorB: string): THREE.Ca
     ctx.fillStyle = i % 2 === 0 ? colorA : colorB;
     ctx.fillRect(0, i * h, 512, h);
 
-    // Painted wood grain streaks
-    ctx.strokeStyle = 'rgba(40, 22, 12, 0.14)';
+    ctx.strokeStyle = 'rgba(35, 18, 8, 0.16)';
     ctx.lineWidth = 3;
     for (let g = 0; g < 6; g++) {
       const gy = i * h + 14 + g * 19;
@@ -215,11 +376,9 @@ export function createWoodPlankTexture(colorA: string, colorB: string): THREE.Ca
       ctx.stroke();
     }
 
-    // Plank seam
-    ctx.fillStyle = 'rgba(28, 15, 8, 0.34)';
+    ctx.fillStyle = 'rgba(24, 12, 6, 0.36)';
     ctx.fillRect(0, i * h, 512, 5);
-    // Vertical plank joint staggered
-    const jx = (i * 170 + 90) % 440 + 36;
+    const jx = ((i * 170 + 90) % 440) + 36;
     ctx.fillRect(jx, i * h, 5, h);
   }
 
@@ -240,74 +399,31 @@ export function createCabinetPanelTexture(base: string, dark: string): THREE.Can
   ctx.fillStyle = base;
   ctx.fillRect(0, 0, 256, 256);
 
-  // Subtle vertical wood grain
-  ctx.strokeStyle = 'rgba(45, 22, 10, 0.08)';
-  ctx.lineWidth = 4;
-  for (let x = 14; x < 256; x += 22) {
-    ctx.beginPath();
-    ctx.moveTo(x, 0);
-    ctx.lineTo(x + (x % 3 - 1) * 4, 256);
-    ctx.stroke();
-  }
-
   // Outer trim shadow
   ctx.strokeStyle = dark;
   ctx.lineWidth = 14;
   ctx.strokeRect(7, 7, 242, 242);
 
-  // Recessed Shaker-style cabinet door frame
-  ctx.fillStyle = 'rgba(40, 18, 8, 0.14)';
+  // Recessed Shaker-style cabinet door frame with crisp cartoon depth
+  ctx.fillStyle = 'rgba(20, 10, 6, 0.22)';
   ctx.beginPath();
-  ctx.roundRect(30, 34, 196, 178, 14);
+  ctx.roundRect(28, 32, 200, 180, 14);
   ctx.fill();
 
   ctx.fillStyle = base;
   ctx.beginPath();
-  ctx.roundRect(40, 44, 176, 158, 10);
+  ctx.roundRect(38, 42, 180, 160, 10);
   ctx.fill();
 
-  ctx.strokeStyle = 'rgba(255, 245, 225, 0.22)';
+  ctx.strokeStyle = 'rgba(255, 255, 255, 0.2)';
   ctx.lineWidth = 4;
   ctx.beginPath();
-  ctx.roundRect(42, 46, 172, 154, 9);
+  ctx.roundRect(40, 44, 176, 156, 9);
   ctx.stroke();
 
-  // Dark toe-kick strip along bottom
-  ctx.fillStyle = 'rgba(25, 14, 8, 0.42)';
-  ctx.fillRect(0, 228, 256, 28);
-
-  const tex = new THREE.CanvasTexture(canvas);
-  tex.colorSpace = THREE.SRGBColorSpace;
-  return tex;
-}
-
-export function createCounterTopTexture(colorA: string, colorB: string): THREE.CanvasTexture {
-  const canvas = document.createElement('canvas');
-  canvas.width = 256;
-  canvas.height = 256;
-  const ctx = canvas.getContext('2d')!;
-
-  const grad = ctx.createLinearGradient(0, 0, 256, 256);
-  grad.addColorStop(0, colorA);
-  grad.addColorStop(1, colorB);
-  ctx.fillStyle = grad;
-  ctx.fillRect(0, 0, 256, 256);
-
-  // Soft terrazzo / warm granite flecks
-  for (let i = 0; i < 65; i++) {
-    const x = (i * 53) % 240 + 8;
-    const y = (i * 97) % 240 + 8;
-    const r = 2 + (i % 4);
-    ctx.fillStyle = i % 2 === 0 ? 'rgba(130, 92, 60, 0.08)' : 'rgba(255, 255, 255, 0.32)';
-    ctx.beginPath();
-    ctx.arc(x, y, r, 0, Math.PI * 2);
-    ctx.fill();
-  }
-
-  // Soft glossy highlight bevel along edges
-  ctx.strokeStyle = 'rgba(255, 255, 255, 0.45)';
-  ctx.lineWidth = 10;
-  ctx.strokeRect(5, 5, 246, 246);
+  // Dark recessed toe-kick strip
+  ctx.fillStyle = 'rgba(18, 10, 6, 0.5)';
+  ctx.fillRect(0, 224, 256, 32);
 
   const tex = new THREE.CanvasTexture(canvas);
   tex.colorSpace = THREE.SRGBColorSpace;
@@ -320,26 +436,24 @@ export function createCrateTexture(): THREE.CanvasTexture {
   canvas.height = 256;
   const ctx = canvas.getContext('2d')!;
 
-  ctx.fillStyle = '#c98a50';
+  ctx.fillStyle = '#ba783b';
   ctx.fillRect(0, 0, 256, 256);
 
-  // Horizontal wooden slats
   for (let i = 0; i < 4; i++) {
     const y = i * 64;
-    ctx.fillStyle = i % 2 === 0 ? '#d6995d' : '#c48347';
+    ctx.fillStyle = i % 2 === 0 ? '#cc8847' : '#b87539';
     ctx.fillRect(18, y + 4, 220, 56);
-    ctx.fillStyle = '#73421d';
-    ctx.fillRect(18, y, 220, 6);
+    ctx.fillStyle = '#6b3b16';
+    ctx.fillRect(18, y, 220, 7);
   }
-  // Vertical corner braces + nail studs
-  ctx.fillStyle = '#a86932';
-  ctx.fillRect(0, 0, 26, 256);
-  ctx.fillRect(230, 0, 26, 256);
-  ctx.fillStyle = '#4a3525';
+  ctx.fillStyle = '#995c27';
+  ctx.fillRect(0, 0, 28, 256);
+  ctx.fillRect(228, 0, 28, 256);
+  ctx.fillStyle = '#3b2414';
   for (const ny of [22, 88, 168, 234]) {
     ctx.beginPath();
-    ctx.arc(13, ny, 5, 0, Math.PI * 2);
-    ctx.arc(243, ny, 5, 0, Math.PI * 2);
+    ctx.arc(14, ny, 5.5, 0, Math.PI * 2);
+    ctx.arc(242, ny, 5.5, 0, Math.PI * 2);
     ctx.fill();
   }
 
@@ -356,7 +470,7 @@ export function createTableclothTexture(): THREE.CanvasTexture {
   const step = 32;
   for (let y = 0; y < 8; y++) {
     for (let x = 0; x < 8; x++) {
-      ctx.fillStyle = (x + y) % 2 === 0 ? '#fffdf8' : '#e63946';
+      ctx.fillStyle = (x + y) % 2 === 0 ? '#fff6e8' : '#d62828';
       ctx.fillRect(x * step, y * step, step, step);
     }
   }
@@ -371,18 +485,16 @@ export function createConveyorTexture(): THREE.CanvasTexture {
   canvas.height = 256;
   const ctx = canvas.getContext('2d')!;
 
-  ctx.fillStyle = '#2d3142';
+  ctx.fillStyle = '#282c3d';
   ctx.fillRect(0, 0, 256, 256);
 
-  // Textured rubber belt ribs
   for (let x = 0; x < 256; x += 32) {
-    ctx.fillStyle = '#222533';
+    ctx.fillStyle = '#1c1f2b';
     ctx.fillRect(x, 0, 10, 256);
     ctx.fillStyle = 'rgba(255,255,255,0.06)';
     ctx.fillRect(x + 10, 0, 4, 256);
   }
 
-  // Bright Overcooked amber chevrons pointing +X
   ctx.strokeStyle = '#ffd166';
   ctx.lineWidth = 18;
   ctx.lineCap = 'round';
@@ -408,9 +520,9 @@ export function createServingStripeTexture(): THREE.CanvasTexture {
   canvas.width = 256;
   canvas.height = 256;
   const ctx = canvas.getContext('2d')!;
-  ctx.fillStyle = '#ffe066';
+  ctx.fillStyle = '#ffd166';
   ctx.fillRect(0, 0, 256, 256);
-  ctx.fillStyle = '#f08c00';
+  ctx.fillStyle = '#e85d04';
   for (let i = -256; i < 512; i += 48) {
     ctx.beginPath();
     ctx.moveTo(i, 0);
@@ -420,10 +532,6 @@ export function createServingStripeTexture(): THREE.CanvasTexture {
     ctx.closePath();
     ctx.fill();
   }
-  // Subtle brushed gloss
-  ctx.fillStyle = 'rgba(255,255,255,0.18)';
-  ctx.fillRect(0, 0, 256, 42);
-
   const tex = new THREE.CanvasTexture(canvas);
   tex.colorSpace = THREE.SRGBColorSpace;
   tex.wrapS = THREE.RepeatWrapping;
@@ -437,14 +545,13 @@ export function createWaterTexture(): THREE.CanvasTexture {
   canvas.height = 256;
   const ctx = canvas.getContext('2d')!;
   const grad = ctx.createLinearGradient(0, 0, 256, 256);
-  grad.addColorStop(0, '#1e96b8');
-  grad.addColorStop(0.5, '#3ec6df');
-  grad.addColorStop(1, '#1a8ca8');
+  grad.addColorStop(0, '#168aad');
+  grad.addColorStop(0.5, '#34a0a4');
+  grad.addColorStop(1, '#1a759f');
   ctx.fillStyle = grad;
   ctx.fillRect(0, 0, 256, 256);
 
-  // Shimmering water caustics & sparkles
-  ctx.strokeStyle = 'rgba(255, 255, 255, 0.45)';
+  ctx.strokeStyle = 'rgba(255, 255, 255, 0.48)';
   ctx.lineWidth = 5;
   ctx.lineCap = 'round';
   for (let y = 20; y < 256; y += 44) {
@@ -454,12 +561,6 @@ export function createWaterTexture(): THREE.CanvasTexture {
       ctx.quadraticCurveTo(x + 20, y - 10, x + 42, y);
       ctx.stroke();
     }
-  }
-  ctx.fillStyle = 'rgba(255, 255, 255, 0.55)';
-  for (let i = 0; i < 16; i++) {
-    ctx.beginPath();
-    ctx.arc((i * 59) % 240 + 8, (i * 83) % 240 + 8, 3, 0, Math.PI * 2);
-    ctx.fill();
   }
 
   const tex = new THREE.CanvasTexture(canvas);
@@ -471,8 +572,8 @@ export function createWaterTexture(): THREE.CanvasTexture {
 
 export function createTextBadgeTexture(
   text: string,
-  bg = '#ffffff',
-  border = '#ff6b6b',
+  bg = '#fffdf6',
+  border = '#ff595e',
   fg = '#382218'
 ): THREE.CanvasTexture {
   const canvas = document.createElement('canvas');
@@ -481,7 +582,7 @@ export function createTextBadgeTexture(
   const ctx = canvas.getContext('2d')!;
   ctx.clearRect(0, 0, 280, 104);
 
-  ctx.shadowColor = 'rgba(30, 16, 10, 0.25)';
+  ctx.shadowColor = 'rgba(30, 16, 10, 0.28)';
   ctx.shadowBlur = 10;
   ctx.shadowOffsetY = 4;
 

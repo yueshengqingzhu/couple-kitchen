@@ -535,19 +535,31 @@ export class UIController {
         head.append(iconSpan, nameDiv);
 
         const ingsDiv = document.createElement('div');
-        ingsDiv.className = 'ticket-ings';
+        ingsDiv.className = 'ticket-tabs';
         for (const comp of recipe.requiredItems) {
           const badge = COMP_BADGES[comp];
-          const chip = document.createElement('span');
-          chip.className = 'ing-chip';
+          const tab = document.createElement('div');
+          tab.className = 'ing-tab';
           const dot = document.createElement('span');
           dot.className = 'ing-dot';
           dot.style.background = badge.dot;
-          chip.append(dot, document.createTextNode(badge.label));
-          ingsDiv.appendChild(chip);
+          const lbl = document.createElement('span');
+          lbl.textContent = badge.label;
+          tab.append(dot, lbl);
+          if (badge.prep) {
+            const prep = document.createElement('span');
+            prep.className = 'ing-prep';
+            prep.textContent = badge.prep;
+            tab.appendChild(prep);
+          }
+          ingsDiv.appendChild(tab);
         }
 
-        ticket.append(barBg, head, ingsDiv);
+        const cardBody = document.createElement('div');
+        cardBody.className = 'ticket-main';
+        cardBody.append(barBg, head);
+
+        ticket.append(cardBody, ingsDiv);
         this.hudOrders.appendChild(ticket);
       }
 

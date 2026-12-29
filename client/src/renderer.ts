@@ -40,7 +40,7 @@ export class KitchenRenderer {
     this.webgl.shadowMap.type = THREE.PCFSoftShadowMap;
     this.webgl.outputColorSpace = THREE.SRGBColorSpace;
     this.webgl.toneMapping = THREE.ACESFilmicToneMapping;
-    this.webgl.toneMappingExposure = 1.04;
+    this.webgl.toneMappingExposure = 0.88;
 
     // Studio IBL environment map so stainless steel, ceramic plates, water & glazed food gleam!
     const pmrem = new THREE.PMREMGenerator(this.webgl);
@@ -48,14 +48,14 @@ export class KitchenRenderer {
     this.scene.environment = envTex;
     pmrem.dispose();
 
-    this.camera = new THREE.PerspectiveCamera(36, 16 / 9, 0.5, 90);
+    this.camera = new THREE.PerspectiveCamera(32, 16 / 9, 0.5, 95);
 
-    // Rich Pixar/Overcooked 3-point warm lighting + 2048px soft shadows
-    this.hemiLight = new THREE.HemisphereLight(0xfff6e5, 0x5c3c2e, 0.85);
+    // Warm calibrated Overcooked 2 lighting (rich contrast, zero white wash-out!)
+    this.hemiLight = new THREE.HemisphereLight(0xfff1dc, 0x523124, 0.72);
     this.scene.add(this.hemiLight);
 
-    this.sunLight = new THREE.DirectionalLight(0xfff0d1, 1.55);
-    this.sunLight.position.set(13, 19, 12);
+    this.sunLight = new THREE.DirectionalLight(0xffe9c2, 1.45);
+    this.sunLight.position.set(12, 17, 13);
     this.sunLight.castShadow = true;
     this.sunLight.shadow.mapSize.set(2048, 2048);
     this.sunLight.shadow.camera.near = 2;
@@ -108,18 +108,21 @@ export class KitchenRenderer {
   }
 
   private updateCameraFraming(): void {
-    // Frame the full diorama cleanly above bottom controls and below top order rail
+    // Authentic ~40° Overcooked 2 diorama pitch: reveals back wall, windows, copper pans, cabinet doors & cute chef faces!
     const aspect = this.width / Math.max(1, this.height);
     const zoomFactor = aspect < 1.66 ? 1.66 / aspect : 1.0;
-    const distScale = Math.min(1.56, Math.max(1.12, zoomFactor * 1.15));
-    this.baseCamPos.set(7.0, 13.6 * distScale, 4.1 + 9.0 * distScale);
-    this.lookTarget.set(7.0, 0.1, 3.9);
+    const distScale = Math.min(1.52, Math.max(1.08, zoomFactor * 1.12));
+    this.baseCamPos.set(7.0, 11.4 * distScale, 3.6 + 11.4 * distScale);
+    this.lookTarget.set(7.0, 0.45, 3.55);
   }
 
   ingestEvents(events: GameEvent[]): void {
     for (const ev of events) {
       if (ev.type === 'pickup') {
         this.stage.triggerCratePop(ev.x, ev.y);
+      } else if (ev.type === 'bump' && ev.seat !== undefined) {
+        const victim: 0 | 1 = ev.seat === 0 ? 1 : 0;
+        this.chefs[victim].triggerBumpDizzy();
       }
     }
     this.fx.ingestEvents(events);

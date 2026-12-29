@@ -9,24 +9,27 @@ import {
 import {
   THEME_PALETTES,
   clayMat,
+  createAwningTexture,
+  createButcherBlockTexture,
   createCabinetPanelTexture,
+  createChalkboardTexture,
   createConveyorTexture,
-  createCounterTopTexture,
   createCrateTexture,
   createFloorTexture,
   createServingStripeTexture,
+  createSubwayWallTexture,
   createTableclothTexture,
   createWaterTexture,
   createWoodPlankTexture,
   glossyMat,
   metalMat,
+  type Theme3DPalette,
 } from './materials.js';
 import { buildIngredient3D, buildItem3D, getItemSignature } from './foodModels.js';
 
-// Chunky beveled Overcooked geometries!
 const G_BODY_ROUND = new RoundedBoxGeometry(0.96, 0.78, 0.96, 3, 0.06);
 const G_TOP_ROUND = new RoundedBoxGeometry(1.0, 0.14, 1.0, 3, 0.045);
-const G_BOARD_ROUND = new RoundedBoxGeometry(0.82, 0.085, 0.7, 3, 0.025);
+const G_BOARD_ROUND = new RoundedBoxGeometry(0.84, 0.085, 0.72, 3, 0.025);
 const G_BOX = new THREE.BoxGeometry(1, 1, 1);
 const G_CYL = new THREE.CylinderGeometry(1, 1, 1, 16);
 const G_SPHERE = new THREE.SphereGeometry(1, 14, 12);
@@ -94,15 +97,14 @@ export class KitchenStage3D {
   constructor() {
     this.root.add(this.dynamicItemsGroup);
 
-    // Chunky beveled glowing selection frame
     this.targetFrame = new THREE.Group();
     const glowMat = new THREE.MeshBasicMaterial({
       color: 0xfff8dc,
       transparent: true,
-      opacity: 0.92,
+      opacity: 0.94,
     });
-    const edgeH = 0.065;
-    const edgeW = 0.08;
+    const edgeH = 0.07;
+    const edgeW = 0.085;
     for (const [x, z, sx, sz] of [
       [0, -0.52, 1.1, edgeW],
       [0, 0.52, 1.1, edgeW],
@@ -123,15 +125,16 @@ export class KitchenStage3D {
     this.levelId = level.id;
     const pal = THEME_PALETTES[level.theme];
 
-    // Warm textured outer diorama floorboards / grassy riverbank
+    // Warm textured outer diorama hardwood floorboards / riverbank grass
     const surroundTex = createWoodPlankTexture(pal.surroundA, pal.surroundB);
     surroundTex.repeat.set(9, 7);
     const ground = new THREE.Mesh(
-      new THREE.PlaneGeometry(54, 38),
+      new THREE.PlaneGeometry(58, 42),
       new THREE.MeshStandardMaterial({
         map: surroundTex,
-        roughness: 0.82,
-        metalness: 0.04,
+        roughness: 0.84,
+        metalness: 0.03,
+        envMapIntensity: 0.35,
       })
     );
     ground.rotation.x = -Math.PI / 2;
@@ -139,9 +142,9 @@ export class KitchenStage3D {
     ground.receiveShadow = true;
     this.root.add(ground);
 
-    // Chunky rounded kitchen platform plinth with dark wood molding (top sits below y=0 so floorPlane never z-fights!)
+    // Chunky dark-wood kitchen platform plinth (top below y=0 so floorPlane never z-fights!)
     const plinth = new THREE.Mesh(
-      new RoundedBoxGeometry(level.width + 0.6, 0.34, level.height + 0.6, 3, 0.08),
+      new RoundedBoxGeometry(level.width + 0.65, 0.34, level.height + 0.65, 3, 0.08),
       clayMat(pal.trim, { roughness: 0.65 })
     );
     plinth.position.set(level.width / 2, -0.19, level.height / 2);
@@ -149,14 +152,14 @@ export class KitchenStage3D {
     plinth.castShadow = true;
     this.root.add(plinth);
 
-    // Glossy ceramic checkered kitchen floor
+    // Rich warm ceramic checkered kitchen floor (saturated so white plates & food pop!)
     const floorTex = createFloorTexture(pal.floorA, pal.floorB);
     floorTex.repeat.set(level.width / 2, level.height / 2);
     const floorMat = new THREE.MeshStandardMaterial({
       map: floorTex,
-      roughness: 0.42,
-      metalness: 0.06,
-      envMapIntensity: 0.8,
+      roughness: 0.55,
+      metalness: 0.04,
+      envMapIntensity: 0.38,
     });
     const floorPlane = new THREE.Mesh(new THREE.PlaneGeometry(level.width, level.height), floorMat);
     floorPlane.rotation.x = -Math.PI / 2;
@@ -164,31 +167,42 @@ export class KitchenStage3D {
     floorPlane.receiveShadow = true;
     this.root.add(floorPlane);
 
-    // Shared theme textures
+    // Shared rich painted Shaker cabinets + warm honey butcher-block countertops!
     const cabinetMat = new THREE.MeshStandardMaterial({
       map: createCabinetPanelTexture(pal.cabinetBase, pal.cabinetDark),
       roughness: 0.58,
       metalness: 0.05,
+      envMapIntensity: 0.38,
     });
-    const counterTopMat = new THREE.MeshStandardMaterial({
-      map: createCounterTopTexture(pal.counterTopA, pal.counterTopB),
-      roughness: 0.32,
-      metalness: 0.06,
-      envMapIntensity: 0.95,
+    const butcherTopMat = new THREE.MeshStandardMaterial({
+      map: createButcherBlockTexture(pal.butcherA, pal.butcherB),
+      roughness: 0.44,
+      metalness: 0.04,
+      envMapIntensity: 0.42,
     });
     const crateMat = new THREE.MeshStandardMaterial({
       map: createCrateTexture(),
       roughness: 0.68,
+      envMapIntensity: 0.32,
+    });
+    const awningMat = new THREE.MeshStandardMaterial({
+      map: createAwningTexture(pal.awningA, pal.awningB),
+      roughness: 0.65,
+      envMapIntensity: 0.35,
     });
 
     this.waterTexture = createWaterTexture();
     this.servingTexture = createServingStripeTexture();
 
     for (const tile of level.tiles) {
-      this.buildStaticTile(tile, cabinetMat, counterTopMat, crateMat);
+      this.buildStaticTile(tile, cabinetMat, butcherTopMat, crateMat, awningMat);
     }
 
-    this.buildDioramaProps(level);
+    // Build real 3D Overcooked Kitchen Back Wall (subway tiles, arched windows, chalkboard menu, hanging copper pans!)
+    this.buildKitchenBackWall(level, pal);
+
+    // Build lived-in themed outer diorama props!
+    this.buildDioramaProps(level, pal);
   }
 
   private clearStage(): void {
@@ -210,11 +224,120 @@ export class KitchenStage3D {
     this.thrownItemMeshes.clear();
   }
 
+  private buildKitchenBackWall(level: LevelDefinition, pal: Theme3DPalette): void {
+    const w = level.width;
+    const wallGroup = new THREE.Group();
+    wallGroup.position.set(w / 2, 0, -0.32);
+
+    // Subway-tiled + wood-wainscoted kitchen back wall
+    const wallTex = createSubwayWallTexture(pal.wallTile, pal.wallWainscot);
+    wallTex.repeat.set(w / 2.2, 1);
+    const wallMat = new THREE.MeshStandardMaterial({
+      map: wallTex,
+      roughness: 0.55,
+      metalness: 0.04,
+      envMapIntensity: 0.35,
+    });
+    const backWall = new THREE.Mesh(
+      new RoundedBoxGeometry(w + 0.6, 2.5, 0.26, 2, 0.04),
+      wallMat
+    );
+    backWall.position.set(0, 1.25, 0);
+    backWall.receiveShadow = true;
+    backWall.castShadow = true;
+    wallGroup.add(backWall);
+
+    // Chunky wooden crown molding along top of back wall
+    const crown = new THREE.Mesh(
+      new RoundedBoxGeometry(w + 0.85, 0.18, 0.38, 2, 0.04),
+      clayMat(pal.trim, { roughness: 0.58 })
+    );
+    crown.position.set(0, 2.52, 0.04);
+    crown.castShadow = true;
+    wallGroup.add(crown);
+
+    // 2 Warm Glowing Kitchen Windows with wooden frames & mullions
+    const frameMat = clayMat(pal.trim, { roughness: 0.6 });
+    const glassMat = clayMat(pal.windowGlow, {
+      emissive: pal.windowGlow,
+      emissiveIntensity: 0.72,
+      roughness: 0.2,
+    });
+    for (const wx of [-4.4, 4.4]) {
+      const win = new THREE.Group();
+      win.position.set(wx, 1.66, 0.15);
+      const outer = new THREE.Mesh(new RoundedBoxGeometry(2.15, 1.15, 0.12, 2, 0.03), frameMat);
+      const glass = new THREE.Mesh(G_BOX, glassMat);
+      glass.scale.set(1.88, 0.9, 0.06);
+      glass.position.z = 0.04;
+      const barV = new THREE.Mesh(G_BOX, frameMat);
+      barV.scale.set(0.08, 0.94, 0.1);
+      barV.position.z = 0.06;
+      const barH = new THREE.Mesh(G_BOX, frameMat);
+      barH.scale.set(1.92, 0.08, 0.1);
+      barH.position.z = 0.06;
+      const sill = new THREE.Mesh(new RoundedBoxGeometry(2.35, 0.1, 0.22, 2, 0.02), frameMat);
+      sill.position.set(0, -0.58, 0.06);
+      win.add(outer, glass, barV, barH, sill);
+      wallGroup.add(win);
+    }
+
+    // Center Hand-Drawn Chalkboard Menu ("★ 恋爱汉堡屋 ★")!
+    const menuFrame = new THREE.Mesh(
+      new RoundedBoxGeometry(2.85, 1.25, 0.12, 2, 0.03),
+      clayMat(pal.trim, { roughness: 0.58 })
+    );
+    menuFrame.position.set(0, 1.68, 0.14);
+    const menuFace = new THREE.Mesh(
+      new THREE.PlaneGeometry(2.58, 1.02),
+      new THREE.MeshBasicMaterial({ map: createChalkboardTexture(pal.signText) })
+    );
+    menuFace.position.set(0, 1.68, 0.21);
+    wallGroup.add(menuFrame, menuFace);
+
+    // Hanging Copper Skillet & Utensil Rack (between left window & chalkboard)
+    const rackBar = new THREE.Mesh(G_CYL, metalMat(0x2b2d42, 0.35, 0.8));
+    rackBar.rotation.z = Math.PI / 2;
+    rackBar.scale.set(0.03, 1.6, 0.03);
+    rackBar.position.set(-2.35, 2.02, 0.2);
+    wallGroup.add(rackBar);
+
+    const copper = metalMat(0xd97742, 0.22, 0.85);
+    for (const [px, r] of [[-2.8, 0.22], [-2.35, 0.18], [-1.92, 0.2]]) {
+      const hook = new THREE.Mesh(G_BOX, metalMat(0x495057, 0.3, 0.8));
+      hook.scale.set(0.035, 0.24, 0.035);
+      hook.position.set(px, 1.88, 0.2);
+      const pan = new THREE.Mesh(G_CYL, copper);
+      pan.rotation.x = Math.PI / 2;
+      pan.scale.set(r, 0.06, r);
+      pan.position.set(px, 1.56, 0.21);
+      wallGroup.add(hook, pan);
+    }
+
+    // Wooden Spice Shelf with colorful miniature sauce & spice jars (between chalkboard & right window)
+    const shelf = new THREE.Mesh(new RoundedBoxGeometry(1.65, 0.09, 0.26, 2, 0.02), frameMat);
+    shelf.position.set(2.35, 1.52, 0.22);
+    wallGroup.add(shelf);
+    const jarColors = [0xe63946, 0xffbe0b, 0x52b788, 0xff7b54, 0x4cc9f0];
+    for (let i = 0; i < 5; i++) {
+      const jar = new THREE.Mesh(G_CYL, glossyMat(jarColors[i], 0.2));
+      jar.scale.set(0.08, 0.22 + (i % 2) * 0.07, 0.08);
+      jar.position.set(1.75 + i * 0.3, 1.68 + (i % 2) * 0.03, 0.22);
+      const cap = new THREE.Mesh(G_CYL, clayMat(0xfff8eb));
+      cap.scale.set(0.065, 0.05, 0.065);
+      cap.position.set(1.75 + i * 0.3, 1.81 + (i % 2) * 0.06, 0.22);
+      wallGroup.add(jar, cap);
+    }
+
+    this.root.add(wallGroup);
+  }
+
   private buildStaticTile(
     tile: LevelDefinition['tiles'][number],
     cabinetMat: THREE.Material,
-    counterTopMat: THREE.Material,
-    crateMat: THREE.Material
+    butcherTopMat: THREE.Material,
+    crateMat: THREE.Material,
+    awningMat: THREE.Material
   ): void {
     const cx = tile.x + 0.5;
     const cz = tile.y + 0.5;
@@ -225,10 +348,10 @@ export class KitchenStage3D {
       const waterMat = new THREE.MeshStandardMaterial({
         map: this.waterTexture!,
         roughness: 0.14,
-        metalness: 0.2,
+        metalness: 0.18,
         transparent: true,
         opacity: 0.92,
-        envMapIntensity: 1.35,
+        envMapIntensity: 1.25,
       });
       const water = new THREE.Mesh(G_BOX, waterMat);
       water.scale.set(1.04, 0.16, 1.04);
@@ -236,7 +359,6 @@ export class KitchenStage3D {
       water.receiveShadow = true;
       this.root.add(water);
 
-      // Wooden embankment logs along river edges
       const logMat = clayMat(0x6d4727, { roughness: 0.72 });
       for (const side of [-0.47, 0.47]) {
         const log = new THREE.Mesh(G_CYL, logMat);
@@ -252,25 +374,24 @@ export class KitchenStage3D {
     group.position.set(cx, 0, cz);
     this.root.add(group);
 
-    // Subtle floor contact shadow AO ring around counter base
+    // Grounded dark crevice contact AO under every counter!
     const ao = new THREE.Mesh(
       G_BOX,
-      new THREE.MeshBasicMaterial({ color: 0x24130a, transparent: true, opacity: 0.16 })
+      new THREE.MeshBasicMaterial({ color: 0x24130a, transparent: true, opacity: 0.24 })
     );
-    ao.scale.set(1.06, 0.015, 1.06);
+    ao.scale.set(1.08, 0.015, 1.08);
     ao.position.y = 0.012;
     group.add(ao);
 
-    // Beveled chunky cabinet body
     const bodyMat =
       tile.type === 'stove'
-        ? metalMat(0x3a3f54, 0.36, 0.65)
+        ? metalMat(0x303647, 0.36, 0.68)
         : tile.type === 'sink'
-          ? metalMat(0x8896a6, 0.28, 0.75)
+          ? metalMat(0x7c8b9c, 0.28, 0.78)
           : tile.type === 'trash'
-            ? metalMat(0x353c4a, 0.4, 0.6)
+            ? metalMat(0x2f3644, 0.4, 0.62)
             : tile.type === 'conveyor'
-              ? metalMat(0x3b4054, 0.38, 0.65)
+              ? metalMat(0x353a4d, 0.38, 0.66)
               : tile.type === 'crate'
                 ? crateMat
                 : cabinetMat;
@@ -286,8 +407,8 @@ export class KitchenStage3D {
     if (tile.type === 'serving') {
       const topMat = new THREE.MeshStandardMaterial({
         map: this.servingTexture!,
-        roughness: 0.28,
-        metalness: 0.1,
+        roughness: 0.3,
+        metalness: 0.08,
       });
       const top = new THREE.Mesh(G_TOP_ROUND, topMat);
       top.position.y = 0.84;
@@ -295,30 +416,29 @@ export class KitchenStage3D {
       top.receiveShadow = true;
       group.add(top);
 
-      // Iconic Overcooked Overhead Stainless Heat-Lamp Arch!
+      // Iconic Overcooked Striped Canopy Awning + Stainless Heat-Lamp Arch over Serving Pass!
       const steel = metalMat(0xdbe2ea, 0.2, 0.88);
-      for (const side of [-0.42, 0.42]) {
+      for (const side of [-0.43, 0.43]) {
         const post = new THREE.Mesh(G_CYL, steel);
-        post.scale.set(0.035, 0.78, 0.035);
-        post.position.set(0.32, 1.28, side);
+        post.scale.set(0.038, 0.92, 0.038);
+        post.position.set(0.32, 1.34, side);
         group.add(post);
       }
-      const hood = new THREE.Mesh(
-        new RoundedBoxGeometry(0.24, 0.1, 0.92, 2, 0.03),
-        metalMat(0xadb5bd, 0.24, 0.82)
-      );
-      hood.position.set(0.32, 1.68, 0);
-      group.add(hood);
+      const canopy = new THREE.Mesh(new RoundedBoxGeometry(0.68, 0.14, 1.08, 2, 0.03), awningMat);
+      canopy.position.set(0.2, 1.82, 0);
+      canopy.rotation.z = 0.22;
+      canopy.castShadow = true;
+      group.add(canopy);
+
       const warmGlow = new THREE.Mesh(
         G_BOX,
-        clayMat(0xffe066, { emissive: 0xffb703, emissiveIntensity: 1.6, roughness: 0.2 })
+        clayMat(0xffe066, { emissive: 0xffb703, emissiveIntensity: 1.5, roughness: 0.2 })
       );
-      warmGlow.scale.set(0.14, 0.03, 0.78);
-      warmGlow.position.set(0.32, 1.62, 0);
+      warmGlow.scale.set(0.14, 0.04, 0.82);
+      warmGlow.position.set(0.24, 1.72, 0);
       group.add(warmGlow);
 
-      // Gleaming brass service bell!
-      const bell = new THREE.Mesh(G_SPHERE, metalMat(0xffd166, 0.16, 0.85));
+      const bell = new THREE.Mesh(G_SPHERE, metalMat(0xffd166, 0.15, 0.88));
       bell.scale.set(0.14, 0.1, 0.14);
       bell.position.set(-0.26, 0.95, -0.28);
       bell.castShadow = true;
@@ -333,7 +453,6 @@ export class KitchenStage3D {
       belt.receiveShadow = true;
       group.add(belt);
 
-      // Brushed chrome conveyor side rails + roller caps
       const railMat = metalMat(0xdbe2ea, 0.2, 0.86);
       for (const side of [-0.46, 0.46]) {
         const rail = new THREE.Mesh(G_BOX, railMat);
@@ -343,7 +462,6 @@ export class KitchenStage3D {
         group.add(rail);
       }
     } else if (tile.type === 'crate' && tile.crateIngredient) {
-      // Detailed hinged wooden produce crate with generous 3-piece ingredient pile!
       const lidPivot = new THREE.Group();
       lidPivot.position.set(0, 0.8, -0.45);
       const lid = new THREE.Mesh(G_TOP_ROUND, crateMat);
@@ -357,11 +475,10 @@ export class KitchenStage3D {
       plaque.position.set(0, 0.12, 0.45);
       lidPivot.add(plaque);
 
-      // Stack a cute pile of 3 mini ingredients on the produce crate lid!
       const pilePositions: Array<[number, number, number, number]> = [
-        [-0.1, 0.13, 0.42, 0.55],
-        [0.11, 0.13, 0.49, 0.55],
-        [0.0, 0.2, 0.45, 0.62],
+        [-0.1, 0.13, 0.42, 0.56],
+        [0.11, 0.13, 0.49, 0.56],
+        [0.0, 0.2, 0.45, 0.64],
       ];
       for (const [px, py, pz, sc] of pilePositions) {
         const sample = buildIngredient3D(tile.crateIngredient, 'raw');
@@ -375,12 +492,12 @@ export class KitchenStage3D {
     } else {
       const topMat =
         tile.type === 'pass_counter'
-          ? clayMat(0xf4c95d, { roughness: 0.4 })
+          ? clayMat(0xf4c95d, { roughness: 0.42 })
           : tile.type === 'stove'
-            ? metalMat(0x252836, 0.32, 0.72)
+            ? metalMat(0x232634, 0.32, 0.75)
             : tile.type === 'plate_return'
-              ? glossyMat(0xb8e0d2, 0.28)
-              : counterTopMat;
+              ? glossyMat(0x88d4b8, 0.28)
+              : butcherTopMat;
 
       const top = new THREE.Mesh(G_TOP_ROUND, topMat);
       top.position.y = 0.84;
@@ -389,43 +506,42 @@ export class KitchenStage3D {
       group.add(top);
 
       if (tile.type === 'chopping') {
-        // Thick walnut end-grain butcher block + juice groove + forged steel resting knife
-        const board = new THREE.Mesh(G_BOARD_ROUND, clayMat(0xa6632c, { roughness: 0.5 }));
+        // Creamy maple butcher board contrasting richly against the dark honey oak counter!
+        const board = new THREE.Mesh(G_BOARD_ROUND, clayMat(0xf4e1c1, { roughness: 0.52 }));
         board.position.set(0, 0.94, 0.04);
         board.castShadow = true;
         board.receiveShadow = true;
         group.add(board);
 
-        const inlay = new THREE.Mesh(G_BOX, clayMat(0xcc8445, { roughness: 0.55 }));
-        inlay.scale.set(0.68, 0.02, 0.54);
-        inlay.position.set(0, 0.985, 0.04);
-        group.add(inlay);
+        const trimGroove = new THREE.Mesh(G_BOX, clayMat(0xd4a373, { roughness: 0.6 }));
+        trimGroove.scale.set(0.7, 0.02, 0.56);
+        trimGroove.position.set(0, 0.985, 0.04);
+        group.add(trimGroove);
 
         const blade = new THREE.Mesh(G_BOX, metalMat(0xf1f5f9, 0.14, 0.92));
-        blade.scale.set(0.09, 0.02, 0.36);
+        blade.scale.set(0.095, 0.022, 0.38);
         blade.position.set(0.24, 1.0, -0.02);
         blade.rotation.y = 0.28;
         blade.castShadow = true;
         const kHandle = new THREE.Mesh(G_BOX, clayMat(0x2b1d14, { roughness: 0.6 }));
         kHandle.scale.set(0.06, 0.04, 0.16);
-        kHandle.position.set(0.3, 1.0, 0.2);
+        kHandle.position.set(0.3, 1.0, 0.21);
         kHandle.rotation.y = 0.28;
         group.add(blade, kHandle);
       } else if (tile.type === 'plate_return') {
-        const tray = new THREE.Mesh(G_BOARD_ROUND, glossyMat(0x52b788, 0.28));
-        tray.scale.set(0.92, 0.5, 0.92);
+        const tray = new THREE.Mesh(G_BOARD_ROUND, glossyMat(0x2ec4b6, 0.28));
+        tray.scale.set(0.9, 0.48, 0.9);
         tray.position.y = 0.92;
         group.add(tray);
       } else if (tile.type === 'stove') {
-        // Brushed steel backsplash + 4-prong cast iron burner + animated 6-petal gas flame ring!
-        const splash = new THREE.Mesh(G_BOX, metalMat(0x9aa5b1, 0.25, 0.8));
-        splash.scale.set(0.94, 0.24, 0.08);
+        const splash = new THREE.Mesh(G_BOX, metalMat(0x9aa5b1, 0.25, 0.82));
+        splash.scale.set(0.94, 0.26, 0.08);
         splash.position.set(0, 1.0, -0.44);
         group.add(splash);
 
-        const grate = new THREE.Mesh(G_TORUS, metalMat(0x1b1d29, 0.42, 0.7));
+        const grate = new THREE.Mesh(G_TORUS, metalMat(0x181a24, 0.42, 0.72));
         grate.rotation.x = Math.PI / 2;
-        grate.scale.set(0.3, 0.3, 0.14);
+        grate.scale.set(0.31, 0.31, 0.14);
         grate.position.y = 0.92;
         group.add(grate);
 
@@ -443,7 +559,6 @@ export class KitchenStage3D {
         burnerFlames.visible = false;
         group.add(burnerFlames);
 
-        // Tactile red & chrome stove control knobs
         for (const [idx, kx] of [-0.26, 0, 0.26].entries()) {
           const knob = new THREE.Mesh(
             G_CYL,
@@ -467,7 +582,6 @@ export class KitchenStage3D {
         water.position.set(0, 0.925, 0.04);
         group.add(water);
 
-        // Curved chrome gooseneck faucet
         const chrome = metalMat(0xf1f5f9, 0.14, 0.92);
         const pipe = new THREE.Mesh(G_CYL, chrome);
         pipe.scale.set(0.045, 0.32, 0.045);
@@ -488,9 +602,8 @@ export class KitchenStage3D {
         hole.position.y = 0.93;
         group.add(rim, hole);
       } else if (tile.type === 'counter') {
-        // Gleaming brass cabinet pull knob
         const knob = new THREE.Mesh(G_SPHERE, metalMat(0xffd166, 0.2, 0.82));
-        knob.scale.set(0.065, 0.045, 0.055);
+        knob.scale.set(0.068, 0.048, 0.058);
         knob.position.set(0, 0.54, 0.495);
         group.add(knob);
       }
@@ -535,7 +648,7 @@ export class KitchenStage3D {
     const g = new THREE.Group();
     g.position.set(x, -0.22, z);
 
-    const wood = clayMat(0x6d4123, { roughness: 0.65 });
+    const wood = clayMat(0x5c3419, { roughness: 0.65 });
     const leg = new THREE.Mesh(G_CYL, wood);
     leg.scale.set(0.1, 0.72, 0.1);
     leg.position.y = 0.36;
@@ -548,24 +661,28 @@ export class KitchenStage3D {
     g.add(base);
 
     const topMat = checkered
-      ? new THREE.MeshStandardMaterial({ map: createTableclothTexture(), roughness: 0.65 })
-      : clayMat(0xa83c32, { roughness: 0.45 });
-    const top = new THREE.Mesh(new RoundedBoxGeometry(1.35, 0.14, 1.15, 3, 0.04), topMat);
+      ? new THREE.MeshStandardMaterial({ map: createTableclothTexture(), roughness: 0.65, envMapIntensity: 0.3 })
+      : clayMat(0x9e3229, { roughness: 0.45 });
+    const top = new THREE.Mesh(new RoundedBoxGeometry(1.38, 0.14, 1.18, 3, 0.04), topMat);
     top.position.y = 0.76;
     top.castShadow = true;
     top.receiveShadow = true;
     g.add(top);
 
-    // Cute ketchup & mustard condiment bottles on the dining table!
     const ketchup = new THREE.Mesh(G_CYL, glossyMat(0xe63946, 0.2));
     ketchup.scale.set(0.06, 0.2, 0.06);
     ketchup.position.set(-0.22, 0.92, -0.1);
     const mustard = new THREE.Mesh(G_CYL, glossyMat(0xffbe0b, 0.2));
     mustard.scale.set(0.06, 0.2, 0.06);
     mustard.position.set(-0.08, 0.92, -0.14);
-    g.add(ketchup, mustard);
+    const candle = new THREE.Mesh(
+      G_CYL,
+      clayMat(0xfff3b0, { emissive: 0xffb703, emissiveIntensity: 0.9, roughness: 0.3 })
+    );
+    candle.scale.set(0.055, 0.14, 0.055);
+    candle.position.set(0.18, 0.9, 0.08);
+    g.add(ketchup, mustard, candle);
 
-    // Two little wooden chairs flanking the table
     for (const side of [-0.95, 0.95]) {
       const seat = new THREE.Mesh(new RoundedBoxGeometry(0.46, 0.08, 0.46, 2, 0.02), wood);
       seat.position.set(side, 0.44, 0);
@@ -580,23 +697,23 @@ export class KitchenStage3D {
   }
 
   private buildPottedPlant(x: number, z: number): void {
-    const pot = new THREE.Mesh(G_CYL, clayMat(0xd96b38, { roughness: 0.65 }));
+    const pot = new THREE.Mesh(G_CYL, clayMat(0xc85a2b, { roughness: 0.65 }));
     pot.scale.set(0.32, 0.44, 0.32);
     pot.position.set(x, 0.02, z);
     pot.castShadow = true;
     this.root.add(pot);
 
-    const rim = new THREE.Mesh(G_TORUS, clayMat(0xe68452, { roughness: 0.6 }));
+    const rim = new THREE.Mesh(G_TORUS, clayMat(0xd97042, { roughness: 0.6 }));
     rim.rotation.x = Math.PI / 2;
     rim.scale.set(0.32, 0.32, 0.09);
     rim.position.set(x, 0.23, z);
     this.root.add(rim);
 
     for (const [ox, oy, oz, r, col] of [
-      [0, 0.48, 0, 0.34, 0x40916c],
-      [-0.19, 0.38, 0.13, 0.23, 0x52b788],
-      [0.2, 0.4, -0.11, 0.25, 0x74c69d],
-      [0.05, 0.62, 0.06, 0.18, 0x95d5b2],
+      [0, 0.48, 0, 0.34, 0x2d6a4f],
+      [-0.19, 0.38, 0.13, 0.23, 0x40916c],
+      [0.2, 0.4, -0.11, 0.25, 0x52b788],
+      [0.05, 0.62, 0.06, 0.18, 0x74c69d],
     ] as const) {
       const bush = new THREE.Mesh(G_SPHERE, clayMat(col, { roughness: 0.55 }));
       bush.scale.setScalar(r);
@@ -606,27 +723,26 @@ export class KitchenStage3D {
     }
   }
 
-  private buildDioramaProps(level: LevelDefinition): void {
+  private buildDioramaProps(level: LevelDefinition, pal: Theme3DPalette): void {
     const w = level.width;
     const h = level.height;
-    const pillarMat = clayMat(THEME_PALETTES[level.theme].trim, { roughness: 0.6 });
 
-    // Wooden pergola posts + swaying warm glowing paper lanterns
+    // Corner pergola posts + swaying warm lanterns
     for (const [px, pz] of [
-      [-0.6, -0.6],
-      [w + 0.6, -0.6],
-      [-0.6, h + 0.6],
-      [w + 0.6, h + 0.6],
+      [-0.55, -0.35],
+      [w + 0.55, -0.35],
+      [-0.55, h + 0.55],
+      [w + 0.55, h + 0.55],
     ]) {
-      const post = new THREE.Mesh(G_CYL, pillarMat);
-      post.scale.set(0.18, 2.35, 0.18);
-      post.position.set(px, 1.0, pz);
+      const post = new THREE.Mesh(G_CYL, clayMat(pal.trim, { roughness: 0.6 }));
+      post.scale.set(0.18, 2.55, 0.18);
+      post.position.set(px, 1.1, pz);
       post.castShadow = true;
       this.root.add(post);
 
       if (pz < 0) {
         const lantern = new THREE.Group();
-        lantern.position.set(px, 2.08, pz + 0.3);
+        lantern.position.set(px, 2.22, pz + 0.36);
         const col =
           level.theme === 'sushi' || level.theme === 'hotpot'
             ? 0xff4d5a
@@ -635,9 +751,9 @@ export class KitchenStage3D {
               : 0xffb703;
         const globe = new THREE.Mesh(
           G_SPHERE,
-          clayMat(col, { emissive: col, emissiveIntensity: 0.85, roughness: 0.3 })
+          clayMat(col, { emissive: col, emissiveIntensity: 0.9, roughness: 0.28 })
         );
-        globe.scale.set(0.26, 0.32, 0.26);
+        globe.scale.set(0.26, 0.33, 0.26);
         const cap = new THREE.Mesh(G_CYL, metalMat(0x2b2d42, 0.4, 0.7));
         cap.scale.set(0.16, 0.06, 0.16);
         cap.position.y = 0.28;
@@ -647,55 +763,43 @@ export class KitchenStage3D {
       }
     }
 
-    // Lush corner potted plants
-    this.buildPottedPlant(-1.45, 1.2);
+    this.buildPottedPlant(-1.45, 1.4);
     this.buildPottedPlant(-1.45, h - 1.2);
-    this.buildPottedPlant(w + 1.45, 1.2);
+    this.buildPottedPlant(w + 1.45, 1.4);
     this.buildPottedPlant(w + 1.45, h - 1.2);
 
-    // Lived-in themed Overcooked outer diorama storytelling!
-    if (level.theme === 'burger' || level.theme === 'hotpot') {
-      // Cozy dining tables flanking the kitchen
-      this.buildDiningTable(-2.6, h / 2, level.theme === 'burger');
-      this.buildDiningTable(w + 2.6, h / 2, level.theme === 'burger');
-      this.buildDiningTable(w / 2 - 2.6, -2.0, level.theme === 'burger');
-      this.buildDiningTable(w / 2 + 2.6, -2.0, level.theme === 'burger');
+    if (level.theme === 'burger' || level.theme === 'hotpot' || level.theme === 'sushi') {
+      this.buildDiningTable(-2.7, h / 2, level.theme === 'burger');
+      this.buildDiningTable(w + 2.7, h / 2, level.theme === 'burger');
     } else if (level.theme === 'river') {
-      // Mossy boulders & floating lilypads along the riverside banks
       for (const [rx, rz] of [
-        [5.6, -1.0],
-        [7.4, -0.9],
         [5.5, h + 1.0],
         [7.5, h + 1.1],
       ]) {
-        const rock = new THREE.Mesh(G_SPHERE, clayMat(0x8d99ae, { roughness: 0.8 }));
+        const rock = new THREE.Mesh(G_SPHERE, clayMat(0x7c8a99, { roughness: 0.8 }));
         rock.scale.set(0.48, 0.28, 0.4);
         rock.position.set(rx, 0.02, rz);
         rock.castShadow = true;
         this.root.add(rock);
       }
-    } else if (level.theme === 'sushi') {
-      // Stacked bamboo steamers & warm wooden dining tables
-      this.buildDiningTable(-2.6, h / 2, false);
-      this.buildDiningTable(w + 2.6, h / 2, false);
     }
 
-    // Overhead warm fairy-light bunting across the top edge (with connecting cable!)
+    // Festive overhead fairy-light bunting across the back wall eaves
     const bulbColors = [0xffd166, 0xff7b7b, 0x4cc9f0, 0x95d5b2];
     const pts: THREE.Vector3[] = [];
     for (let i = 0; i <= 12; i++) {
       const t = i / 12;
       const bx = -0.5 + t * (w + 1.0);
-      const sag = Math.sin(t * Math.PI) * 0.36;
-      const p = new THREE.Vector3(bx, 2.32 - sag, -0.65);
+      const sag = Math.sin(t * Math.PI) * 0.34;
+      const p = new THREE.Vector3(bx, 2.52 - sag, 0.02);
       pts.push(p);
       if (i > 0 && i < 12) {
         const col = bulbColors[i % bulbColors.length];
         const bulb = new THREE.Mesh(
           G_SPHERE,
-          clayMat(col, { emissive: col, emissiveIntensity: 1.1, roughness: 0.2 })
+          clayMat(col, { emissive: col, emissiveIntensity: 1.15, roughness: 0.2 })
         );
-        bulb.scale.setScalar(0.115);
+        bulb.scale.setScalar(0.11);
         bulb.position.copy(p);
         this.root.add(bulb);
       }
