@@ -205,6 +205,13 @@ const ui = new UIController(
       const solo = client.room?.soloMode ?? false;
       client.send({ type: 'start_match', soloPractice: solo });
     },
+    onNextLevel(nextLevelId) {
+      sound.unlock();
+      sound.play('pickup');
+      const solo = client.room?.soloMode ?? false;
+      client.send({ type: 'select_level', levelId: nextLevelId });
+      client.send({ type: 'start_match', soloPractice: solo });
+    },
     onToggleMute() {
       const next = !sound.isMuted();
       sound.setMuted(next);

@@ -413,4 +413,39 @@ describe('KitchenSimulation throwing, floor items, conveyors, emotes, solo & tit
     expect(ev.some((e) => e.type === 'heart_boost')).toBe(true);
     expect(sweetSim.getSnapshot().heartBoostTimer).toBeGreaterThan(5.5);
   });
+
+  it('gently steers slightly off-angle throws toward empty-handed partner (soft magnetic aim-assist)', () => {
+    const sim = new KitchenSimulation(getLevelById(1)!, [PLAYERS[0], PLAYERS[1]], { rngSeed: 1 });
+    // Chef 0 at (2.5, 2.5) throws almost straight right (facing ~15 deg off), while Chef 1 stands slightly south at (5.0, 3.0)
+    sim.debugSetChefPosition(0, 2.5, 2.5, 1, 0);
+    sim.debugSetChefPosition(1, 5.0, 3.0, -1, 0);
+    sim.debugSetChefHolding(0, { kind: 'ingredient', id: 'aim_tom', ingredient: 'tomato', state: 'raw' });
+    sim.debugSetChefHolding(1, null);
+
+    sim.setPlayerInput(0, { ...IDLE, dashThrowPressed: true });
+    sim.step(1 / 30);
+    sim.setPlayerInput(0, IDLE);
+
+    const events = stepSeconds(sim, 0.7);
+    expect(events.some((e) => e.type === 'catch')).toBe(true);
+    expect(sim.getSnapshot().chefs[1].holding?.kind).toBe('ingredient');
+  });
+
+  it('swaps non-combinable items between chef and full counter in 1 tap (Counter Item Swap)', () => {
+    const sim = new KitchenSimulation(getLevelById(1)!, [PLAYERS[0], PLAYERS[1]], { rngSeed: 1 });
+    // Level 1 has counter at (5, 3); place raw lettuce on it, hold raw tomato
+    sim.debugSetTileItem(5, 3, { kind: 'ingredient', id: 'c_let', ingredient: 'lettuce', state: 'raw' });
+    sim.debugSetChefPosition(0, 5.5, 2.4, 0, 1);
+    sim.debugSetChefHolding(0, { kind: 'ingredient', id: 'h_tom', ingredient: 'tomato', state: 'raw' });
+
+    expect(sim.getSnapshot().chefs[0].interactHint).toBe('交换');
+    sim.setPlayerInput(0, { ...IDLE, interactPressed: true });
+    sim.step(1 / 30);
+    sim.setPlayerInput(0, IDLE);
+
+    const snap = sim.getSnapshot();
+    expect(snap.chefs[0].holding?.kind === 'ingredient' && snap.chefs[0].holding.ingredient).toBe('lettuce');
+    const counter = snap.tiles.find((t) => t.x === 5 && t.y === 3)!;
+    expect(counter.item?.kind === 'ingredient' && counter.item.ingredient).toBe('tomato');
+  });
 });

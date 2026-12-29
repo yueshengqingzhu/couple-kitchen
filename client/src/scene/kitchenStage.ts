@@ -1705,6 +1705,16 @@ export class KitchenStage3D {
       } else if (tile.item?.kind === 'cookware' && tile.item.state === 'cooking') {
         progress = tile.item.progress;
         barColor = 0xff9f1c;
+      } else if (
+        (tile.type === 'stove' || tile.type === 'oven') &&
+        tile.item?.kind === 'cookware' &&
+        tile.item.state === 'cooked' &&
+        tile.item.burnTimer > 0.35
+      ) {
+        // Community-favorite Overcooked SideDish QoL: live burn-countdown bar BEFORE fire erupts!
+        const remaining = Math.max(0.03, 1 - tile.item.burnTimer / 6.0);
+        progress = remaining;
+        barColor = tile.item.burnTimer > 3.2 ? (Math.sin(nowSec * 22) > 0 ? 0xff2a2a : 0xffd166) : 0xff6b35;
       }
 
       if (progress > 0 && progress < 1) {

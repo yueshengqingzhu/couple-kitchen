@@ -137,12 +137,17 @@ export class KitchenRenderer {
   }
 
   private updateCameraFraming(): void {
-    // Authentic ~40° Overcooked 2 diorama pitch: reveals back wall, windows, copper pans, cabinet doors & cute chef faces!
+    // Authentic ~40° Overcooked 2 diorama pitch + HUD-safe top margin on mobile landscape so
+    // hanging order tickets NEVER block the top counter row or chopping boards!
     const aspect = this.width / Math.max(1, this.height);
+    const isCompactMobile = this.height < 520;
     const zoomFactor = aspect < 1.66 ? 1.66 / aspect : 1.0;
-    const distScale = Math.min(1.52, Math.max(1.08, zoomFactor * 1.12));
-    this.baseCamPos.set(7.0, 11.4 * distScale, 3.6 + 11.4 * distScale);
-    this.lookTarget.set(7.0, 0.45, 3.55);
+    const baseDist = isCompactMobile ? 1.24 : 1.12;
+    const distScale = Math.min(1.56, Math.max(baseDist, zoomFactor * baseDist));
+    // Shifting lookTarget slightly north (-Z) pushes the kitchen down cleanly below the top order bar!
+    const topSafeShift = isCompactMobile ? -0.68 : -0.22;
+    this.baseCamPos.set(7.0, 11.4 * distScale, 3.6 + topSafeShift + 11.4 * distScale);
+    this.lookTarget.set(7.0, 0.45, 3.55 + topSafeShift);
   }
 
   ingestEvents(events: GameEvent[]): void {

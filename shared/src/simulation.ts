@@ -526,6 +526,71 @@ export class KitchenSimulation {
     }
   }
 
+  private findSoftThrowDirection(
+    seat: 0 | 1,
+    thrownIng: IngredientItem,
+    baseDx: number,
+    baseDy: number
+  ): { dx: number; dy: number } {
+    const chef = this.chefs[seat];
+    const startX = chef.x + baseDx * 0.35;
+    const startY = chef.y + baseDy * 0.35;
+    const minDot = 0.927; // ~22 degree gentle cone
+    const maxRange = THROW_MAX_DIST + 0.35;
+
+    const hasWallBetween = (tx: number, ty: number): boolean => {
+      const dist = Math.hypot(tx - startX, ty - startY);
+      const steps = Math.max(2, Math.ceil(dist / 0.35));
+      for (let i = 1; i < steps; i++) {
+        const f = i / steps;
+        const t = this.getTile(Math.floor(startX + (tx - startX) * f), Math.floor(startY + (ty - startY) * f));
+        if (!t || t.type === 'wall') return true;
+      }
+      return false;
+    };
+
+    let bestScore = -Infinity;
+    let bestDir: { dx: number; dy: number } | null = null;
+
+    const consider = (tx: number, ty: number, priority: number) => {
+      const vx = tx - startX;
+      const vy = ty - startY;
+      const dist = Math.hypot(vx, vy);
+      if (dist < 0.55 || dist > maxRange) return;
+      const ndx = vx / dist;
+      const ndy = vy / dist;
+      const dot = ndx * baseDx + ndy * baseDy;
+      if (dot < minDot) return;
+      if (hasWallBetween(tx, ty)) return;
+      const score = priority * 10 + dot * 2 - dist * 0.25;
+      if (score > bestScore) {
+        bestScore = score;
+        bestDir = { dx: ndx, dy: ndy };
+      }
+    };
+
+    // Priority 3: Empty-handed partner chef!
+    const partner = this.chefs[seat === 0 ? 1 : 0];
+    if (!partner.holding) {
+      consider(partner.x, partner.y, 3);
+    }
+
+    // Priority 2: Cookware or Plate that accepts this ingredient
+    // Priority 1: Empty chopping board for raw choppable ingredient
+    const needsChop = thrownIng.state === 'raw' && INGREDIENT_META[thrownIng.ingredient].choppable;
+    for (const tile of this.tiles) {
+      if (tile.item?.kind === 'cookware' && canAddIngredientToCookware(tile.item, thrownIng)) {
+        consider(tile.x + 0.5, tile.y + 0.5, 2);
+      } else if (tile.item?.kind === 'plate' && canAddToPlate(tile.item, thrownIng)) {
+        consider(tile.x + 0.5, tile.y + 0.5, 2);
+      } else if (needsChop && tile.type === 'chopping' && !tile.item) {
+        consider(tile.x + 0.5, tile.y + 0.5, 1);
+      }
+    }
+
+    return bestDir ?? { dx: baseDx, dy: baseDy };
+  }
+
   private performThrow(seat: 0 | 1, events: GameEvent[]): void {
     const chef = this.chefs[seat];
     if (!this.isThrowableHolding(chef.holding)) return;
@@ -534,8 +599,12 @@ export class KitchenSimulation {
     chef.busyAction = null;
     chef.busyTile = null;
     const flen = Math.hypot(chef.facingX, chef.facingY) || 1;
-    const dx = chef.facingX / flen;
-    const dy = chef.facingY / flen;
+    const { dx, dy } = this.findSoftThrowDirection(
+      seat,
+      thrownIng,
+      chef.facingX / flen,
+      chef.facingY / flen
+    );
     this.thrownItems.push({
       id: this.allocId('throw'),
       item: thrownIng,
@@ -862,9 +931,31 @@ export class KitchenSimulation {
       if (held.kind === 'cookware' && tile.item.kind === 'ingredient') {
         return canAddIngredientToCookware(held, tile.item) ? '装入锅' : '不匹配';
       }
+      if (this.canSwapTileItems(tile, held, tile.item)) {
+        return '交换';
+      }
       return '已占用';
     }
     return this.canPlaceOnTile(tile, held) ? '放下' : '交互';
+  }
+
+  private canSwapTileItems(tile: TileState, held: Item, target: Item): boolean {
+    if (
+      tile.type !== 'counter' &&
+      tile.type !== 'pass_counter' &&
+      tile.type !== 'conveyor' &&
+      tile.type !== 'chopping'
+    ) {
+      return false;
+    }
+    if (!this.canPlaceOnTile(tile, held)) return false;
+    // Only swap non-combinable pairs so deliberate recipe/plating errors still show '不匹配'
+    const isCombinePair =
+      (held.kind === 'ingredient' && (target.kind === 'cookware' || target.kind === 'plate')) ||
+      (target.kind === 'ingredient' && (held.kind === 'cookware' || held.kind === 'plate')) ||
+      (held.kind === 'plate' && target.kind === 'cookware') ||
+      (held.kind === 'cookware' && target.kind === 'plate');
+    return !isCombinePair;
   }
 
   private handleInteract(seat: 0 | 1, events: GameEvent[]): void {
@@ -1101,6 +1192,16 @@ export class KitchenSimulation {
       } else {
         events.push({ type: 'invalid_combo', x: tile.x + 0.5, y: tile.y + 0.5, seat });
       }
+      return true;
+    }
+
+    // Modern Overcooked QoL: 1-tap Counter Item Swap when both hands and counter hold non-combinable items!
+    if (this.canSwapTileItems(tile, held, target)) {
+      if (held.kind === 'cookware') this.cookwareLastTouch.set(held.id, seat);
+      if (target.kind === 'cookware') this.cookwareLastTouch.set(target.id, seat);
+      tile.item = held;
+      chef.holding = target;
+      events.push({ type: 'pickup', x: tile.x + 0.5, y: tile.y + 0.5, seat });
       return true;
     }
 

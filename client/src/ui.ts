@@ -62,6 +62,7 @@ function interactHintIcon(hint: string): string {
   if (hint.includes('烤')) return '🍕';
   if (hint.includes('蒸')) return '🥟';
   if (hint.includes('下锅') || hint.includes('锅')) return '🍳';
+  if (hint.includes('交换')) return '🔄';
   if (hint.includes('倒掉')) return '🗑️';
   if (hint.includes('放')) return '📥';
   return '✋';
@@ -83,6 +84,7 @@ export interface UIHandlers {
   onEndEarly: () => void;
   onReturnToLobby: () => void;
   onRematch: () => void;
+  onNextLevel: (nextLevelId: number) => void;
   onToggleMute: () => boolean;
   onEmote: (id: EmoteId) => void;
   onInteractTouch: () => void;
@@ -147,15 +149,19 @@ export class UIController {
   private hudStarFill = el<HTMLElement>('hud-star-fill');
   private hudStarIcons = el<HTMLElement>('hud-star-icons');
   private btnMute = el<HTMLButtonElement>('btn-mute');
+  private btnToggleOrders = el<HTMLButtonElement>('btn-toggle-orders');
   private btnSwitchChef = el<HTMLButtonElement>('btn-switch-chef');
   private btnInteract = el<HTMLButtonElement>('btn-interact');
   private btnDashThrow = el<HTMLButtonElement>('btn-dash-throw');
+  private btnNextLevel = el<HTMLButtonElement>('btn-next-level');
   private dashIcon = el<HTMLElement>('dash-icon');
   private dashLabel = el<HTMLElement>('dash-label');
   private interactIcon = el<HTMLElement>('interact-icon');
   private interactLabel = el<HTMLElement>('interact-label');
   private lastShownScore = 0;
   private scorePopTimer: number | null = null;
+  private ordersMini = false;
+  private lastSummaryLevelId = 1;
   private pauseOverlay = el<HTMLElement>('pause-overlay');
   private pauseTitle = el<HTMLElement>('pause-title');
   private pauseDesc = el<HTMLElement>('pause-desc');
@@ -165,6 +171,7 @@ export class UIController {
   private roundBanner = el<HTMLElement>('round-banner');
   private finalTenVignette = el<HTMLElement>('final-ten-vignette');
   private heartBoostPill = el<HTMLElement>('heart-boost-pill');
+  private lowPlatePill = el<HTMLElement>('low-plate-pill');
   private recipeAtlasCard = el<HTMLElement>('recipe-atlas-card');
   private recipeAtlasTitle = el<HTMLElement>('recipe-atlas-title');
   private recipeAtlasList = el<HTMLElement>('recipe-atlas-list');
@@ -453,6 +460,13 @@ export class UIController {
       this.handlers.onReturnToLobby();
     });
 
+    this.btnToggleOrders.addEventListener('click', () => {
+      this.ordersMini = !this.ordersMini;
+      this.hudOrders.classList.toggle('orders-mini', this.ordersMini);
+      this.btnToggleOrders.textContent = this.ordersMini ? '👁' : '📋';
+      this.showToast(this.ordersMini ? '订单栏已精简收起（再点恢复）' : '订单栏已展开', 1400);
+    });
+
     el<HTMLButtonElement>('btn-recipe-guide').addEventListener('click', () => {
       this.recipeAtlasCard.classList.toggle('hidden');
     });
@@ -462,6 +476,14 @@ export class UIController {
 
     this.btnEndEarly.addEventListener('click', () => {
       this.handlers.onEndEarly();
+    });
+
+    this.btnNextLevel.addEventListener('click', () => {
+      const nextId = this.lastSummaryLevelId + 1;
+      if (getLevelById(nextId)) {
+        this.resultsOverlay.classList.add('hidden');
+        this.handlers.onNextLevel(nextId);
+      }
     });
 
     el<HTMLButtonElement>('btn-rematch').addEventListener('click', () => {
@@ -491,6 +513,7 @@ export class UIController {
       this.hudOrders.innerHTML = '';
       this.recipeAtlasCard.classList.add('hidden');
       this.heartBoostPill.classList.add('hidden');
+      this.lowPlatePill.classList.add('hidden');
       this.screenHome.classList.add('hidden');
       this.screenLobby.classList.remove('hidden');
       this.screenGame.classList.add('hidden');
@@ -688,6 +711,19 @@ export class UIController {
       this.heartBoostPill.classList.add('hidden');
     }
 
+    // Community QoL: warn when 0 clean empty plates remain & dirty plates need washing!
+    let cleanEmptyPlates = 0;
+    let dirtyPlates = 0;
+    const countPlate = (item: GameSnapshot['tiles'][0]['item']) => {
+      if (item?.kind !== 'plate') return;
+      if (item.dirty) dirtyPlates++;
+      else if (item.contents.length === 0) cleanEmptyPlates++;
+    };
+    for (const t of snapshot.tiles) countPlate(t.item);
+    for (const c of snapshot.chefs) countPlate(c.holding);
+    for (const fi of snapshot.floorItems) countPlate(fi.item);
+    this.lowPlatePill.classList.toggle('hidden', !(cleanEmptyPlates === 0 && dirtyPlates > 0));
+
     // Live 1/2/3 star progress bar & sync in-game Recipe Atlas card when level changes
     const lvl = getLevelById(snapshot.levelId);
     if (lvl) {
@@ -730,7 +766,8 @@ export class UIController {
       hint.includes('烤') ||
       hint.includes('蒸') ||
       hint.includes('洗') ||
-      hint.includes('灭火');
+      hint.includes('灭火') ||
+      hint.includes('交换');
     this.btnInteract.classList.toggle('action-ready', isActionReady);
 
     const canThrow =
@@ -879,6 +916,12 @@ export class UIController {
     }
 
     const isHost = this.lastRoom ? this.localSeat === this.lastRoom.hostSeat : true;
+    this.lastSummaryLevelId = summary.levelId;
     el<HTMLButtonElement>('btn-rematch').disabled = !isHost;
+    const nextLvl = getLevelById(summary.levelId + 1);
+    this.btnNextLevel.classList.toggle('hidden', !isHost || !nextLvl);
+    if (nextLvl) {
+      this.btnNextLevel.textContent = `➡️ 第${nextLvl.id}关`;
+    }
   }
 }
