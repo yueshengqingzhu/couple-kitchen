@@ -50,6 +50,11 @@ export class ChefRig3D {
   private bodyPivot = new THREE.Group();
   private torsoGroup = new THREE.Group();
   private headGroup = new THREE.Group();
+  private headMesh!: THREE.Mesh;
+  private humanHairGroup = new THREE.Group();
+  private animalFaceGroup = new THREE.Group();
+  private tailPivot = new THREE.Group();
+  private dashAuraRing!: THREE.Mesh;
   private hatGroup = new THREE.Group();
   private leftArm = new THREE.Group();
   private rightArm = new THREE.Group();
@@ -79,6 +84,7 @@ export class ChefRig3D {
   private popImpulse = 0;
   private dizzyTimer = 0;
   private celebrateTimer = 0;
+  private teleportTimer = 0;
   private walkPhase = 0;
   private blinkTimer = 2.5;
 
@@ -107,6 +113,24 @@ export class ChefRig3D {
     this.ringMesh.rotation.x = -Math.PI / 2;
     this.ringMesh.position.y = 0.025;
     this.root.add(this.ringMesh);
+
+    // Expressive cartoon dash speed-burst ring!
+    this.dashAuraRing = new THREE.Mesh(
+      new THREE.RingGeometry(0.32, 0.56, 24),
+      new THREE.MeshBasicMaterial({
+        color: 0xffffff,
+        transparent: true,
+        opacity: 0.72,
+        side: THREE.DoubleSide,
+      })
+    );
+    this.dashAuraRing.position.set(0, 0.42, -0.42);
+    this.dashAuraRing.visible = false;
+    this.bodyPivot.add(this.dashAuraRing);
+
+    // Animated wagging animal tail mount behind torso
+    this.tailPivot.position.set(0, -0.14, -0.26);
+    this.torsoGroup.add(this.tailPivot);
 
     // Sculpted rounded shoes
     this.leftFoot.rotation.x = Math.PI / 2;
@@ -244,11 +268,11 @@ export class ChefRig3D {
     this.torsoGroup.add(this.headGroup);
 
     const skinMat = clayMat(0xffe1c6, { roughness: 0.48 });
-    const headMesh = new THREE.Mesh(G_SPHERE, skinMat);
-    headMesh.scale.set(0.37, 0.34, 0.35);
-    headMesh.castShadow = true;
-    headMesh.receiveShadow = true;
-    this.headGroup.add(headMesh);
+    this.headMesh = new THREE.Mesh(G_SPHERE, skinMat);
+    this.headMesh.scale.set(0.37, 0.34, 0.35);
+    this.headMesh.castShadow = true;
+    this.headMesh.receiveShadow = true;
+    this.headGroup.add(this.headMesh);
 
     // Subtle warm cartoon ink silhouette rim around head for crisp Overcooked 2 pop!
     const inkOutline = new THREE.Mesh(
@@ -258,24 +282,28 @@ export class ChefRig3D {
     inkOutline.scale.set(0.392, 0.362, 0.372);
     this.headGroup.add(inkOutline);
 
-    // Cute side ears + hair tufts peeking out
+    // Human ears & hair tufts (hidden when playing an Animal Chef!)
     const hairMat = clayMat(0x4a2f24, { roughness: 0.72 });
     for (const side of [-1, 1]) {
       const ear = new THREE.Mesh(G_SPHERE, skinMat);
       ear.scale.set(0.075, 0.085, 0.06);
       ear.position.set(side * 0.35, -0.02, -0.02);
-      this.headGroup.add(ear);
+      this.humanHairGroup.add(ear);
     }
     const hairBack = new THREE.Mesh(G_SPHERE, hairMat);
     hairBack.scale.set(0.36, 0.28, 0.28);
     hairBack.position.set(0, 0.07, -0.11);
-    this.headGroup.add(hairBack);
+    this.humanHairGroup.add(hairBack);
 
     const bang = new THREE.Mesh(G_SPHERE, hairMat);
     bang.scale.set(0.24, 0.1, 0.14);
     bang.position.set(-0.07, 0.22, 0.22);
     bang.rotation.z = 0.25;
-    this.headGroup.add(bang);
+    this.humanHairGroup.add(bang);
+    this.headGroup.add(this.humanHairGroup);
+
+    // Sculpted animal facial features (snout, whiskers, panda eye patches, beak, etc.)
+    this.headGroup.add(this.animalFaceGroup);
 
     // Little button nose
     const nose = new THREE.Mesh(G_SPHERE, clayMat(0xf4b698, { roughness: 0.45 }));
@@ -355,11 +383,42 @@ export class ChefRig3D {
     this.root.add(this.emoteSprite);
   }
 
-  private rebuildHat(hat: HatStyle): void {
-    while (this.hatGroup.children.length > 0) {
-      this.hatGroup.remove(this.hatGroup.children[0]);
+  private addMiniChefToque(parent: THREE.Object3D, yBase: number, scale = 0.62, tiltZ = 0.12): void {
+    const g = new THREE.Group();
+    g.position.set(0, yBase, 0.02);
+    g.rotation.z = tiltZ;
+    g.scale.setScalar(scale);
+    const white = clayMat(0xffffff, { roughness: 0.42 });
+    const band = new THREE.Mesh(G_CYL, clayMat(0xf5f5f5, { roughness: 0.48 }));
+    band.scale.set(0.26, 0.14, 0.26);
+    band.position.y = 0.04;
+    band.castShadow = true;
+    g.add(band);
+    for (const [px, py, pz, s] of [
+      [0, 0.23, 0, 0.21],
+      [-0.14, 0.17, 0.04, 0.15],
+      [0.14, 0.17, 0.04, 0.15],
+      [0, 0.18, -0.12, 0.15],
+    ]) {
+      const puff = new THREE.Mesh(G_SPHERE, white);
+      puff.position.set(px, py, pz);
+      puff.scale.setScalar(s);
+      puff.castShadow = true;
+      g.add(puff);
     }
+    parent.add(g);
+  }
+
+  private rebuildHat(hat: HatStyle): void {
+    while (this.hatGroup.children.length > 0) this.hatGroup.remove(this.hatGroup.children[0]);
+    while (this.animalFaceGroup.children.length > 0) this.animalFaceGroup.remove(this.animalFaceGroup.children[0]);
+    while (this.tailPivot.children.length > 0) this.tailPivot.remove(this.tailPivot.children[0]);
+
+    const isAnimal = hat === 'cat_ears' || hat === 'bear_ears' || hat === 'shiba' || hat === 'penguin';
+    this.humanHairGroup.visible = !isAnimal;
+
     if (hat === 'chef_hat') {
+      this.headMesh.material = clayMat(0xffe1c6, { roughness: 0.48 });
       const white = clayMat(0xffffff, { roughness: 0.42 });
       const band = new THREE.Mesh(G_CYL, clayMat(0xf5f5f5, { roughness: 0.48 }));
       band.scale.set(0.28, 0.16, 0.28);
@@ -388,43 +447,161 @@ export class ChefRig3D {
         this.hatGroup.add(puff);
       }
     } else if (hat === 'cat_ears') {
-      const headband = new THREE.Mesh(G_TORUS, clayMat(0x3a2e39, { roughness: 0.5 }));
-      headband.scale.set(0.32, 0.26, 0.14);
-      headband.position.y = -0.04;
-      this.hatGroup.add(headband);
+      // Sculpted Overcooked 2 Ginger Tabby Cat Chef!
+      const ginger = clayMat(0xf4a261, { roughness: 0.56 });
+      const stripe = clayMat(0xd66838, { roughness: 0.58 });
+      const cream = clayMat(0xfff5e4, { roughness: 0.52 });
+      const pink = clayMat(0xff8fab, { roughness: 0.45 });
+      this.headMesh.material = ginger;
 
-      const dark = clayMat(0x342833, { roughness: 0.55 });
-      const pink = clayMat(0xff9ebb, { roughness: 0.45 });
+      const muzzle = new THREE.Mesh(G_SPHERE, cream);
+      muzzle.scale.set(0.18, 0.11, 0.14);
+      muzzle.position.set(0, -0.06, 0.31);
+      const catNose = new THREE.Mesh(G_SPHERE, pink);
+      catNose.scale.set(0.055, 0.04, 0.04);
+      catNose.position.set(0, -0.015, 0.42);
+      this.animalFaceGroup.add(muzzle, catNose);
+
+      // Forehead tabby stripes + cute side whiskers
+      for (const sx of [-0.07, 0, 0.07]) {
+        const st = new THREE.Mesh(G_BOX, stripe);
+        st.scale.set(0.032, 0.1, 0.04);
+        st.position.set(sx, 0.21, 0.27);
+        this.animalFaceGroup.add(st);
+      }
+      const wMat = clayMat(0x3a2620, { roughness: 0.5 });
       for (const side of [-1, 1]) {
-        const ear = new THREE.Mesh(G_CONE, dark);
-        ear.scale.set(0.13, 0.28, 0.13);
-        ear.position.set(side * 0.21, 0.1, 0.02);
-        ear.rotation.z = -side * 0.28;
+        for (const wy of [-0.04, -0.09]) {
+          const w = new THREE.Mesh(G_BOX, wMat);
+          w.scale.set(0.14, 0.014, 0.014);
+          w.position.set(side * 0.26, wy, 0.28);
+          w.rotation.z = side * (wy === -0.04 ? 0.12 : -0.1);
+          this.animalFaceGroup.add(w);
+        }
+        const ear = new THREE.Mesh(G_CONE, ginger);
+        ear.scale.set(0.14, 0.28, 0.13);
+        ear.position.set(side * 0.24, 0.07, 0.02);
+        ear.rotation.z = -side * 0.34;
         ear.castShadow = true;
-        this.hatGroup.add(ear);
-
         const inner = new THREE.Mesh(G_CONE, pink);
-        inner.scale.set(0.072, 0.17, 0.06);
-        inner.position.set(side * 0.21, 0.09, 0.078);
-        inner.rotation.z = -side * 0.28;
-        this.hatGroup.add(inner);
+        inner.scale.set(0.075, 0.17, 0.06);
+        inner.position.set(side * 0.24, 0.06, 0.08);
+        inner.rotation.z = -side * 0.34;
+        this.hatGroup.add(ear, inner);
       }
+      this.addMiniChefToque(this.hatGroup, 0.03, 0.62, 0.12);
+
+      const tail = new THREE.Mesh(G_CAPSULE, ginger);
+      tail.scale.set(0.085, 0.28, 0.085);
+      tail.position.set(0, 0.08, -0.12);
+      tail.rotation.x = -0.75;
+      tail.castShadow = true;
+      this.tailPivot.add(tail);
     } else if (hat === 'bear_ears') {
-      const brown = clayMat(0x8d5524, { roughness: 0.65 });
-      const tan = clayMat(0xe6be9a, { roughness: 0.6 });
+      // Sculpted Overcooked 2 Panda Chef!
+      const whiteFur = clayMat(0xfffdf9, { roughness: 0.56 });
+      const blackFur = clayMat(0x262329, { roughness: 0.55 });
+      this.headMesh.material = whiteFur;
+
       for (const side of [-1, 1]) {
-        const ear = new THREE.Mesh(G_SPHERE, brown);
+        const patch = new THREE.Mesh(G_SPHERE, blackFur);
+        patch.scale.set(0.115, 0.135, 0.045);
+        patch.position.set(side * 0.14, 0.045, 0.295);
+        patch.rotation.z = side * 0.2;
+        this.animalFaceGroup.add(patch);
+
+        const ear = new THREE.Mesh(G_SPHERE, blackFur);
         ear.scale.set(0.155, 0.155, 0.105);
-        ear.position.set(side * 0.26, 0.08, 0);
+        ear.position.set(side * 0.27, 0.07, 0);
         ear.castShadow = true;
         this.hatGroup.add(ear);
-
-        const inner = new THREE.Mesh(G_SPHERE, tan);
-        inner.scale.set(0.09, 0.09, 0.06);
-        inner.position.set(side * 0.26, 0.08, 0.065);
-        this.hatGroup.add(inner);
       }
+      const snout = new THREE.Mesh(G_SPHERE, whiteFur);
+      snout.scale.set(0.16, 0.11, 0.13);
+      snout.position.set(0, -0.055, 0.31);
+      const pNose = new THREE.Mesh(G_SPHERE, blackFur);
+      pNose.scale.set(0.065, 0.045, 0.045);
+      pNose.position.set(0, -0.015, 0.415);
+      this.animalFaceGroup.add(snout, pNose);
+      this.addMiniChefToque(this.hatGroup, 0.04, 0.62, -0.1);
+
+      const tail = new THREE.Mesh(G_SPHERE, blackFur);
+      tail.scale.setScalar(0.11);
+      tail.position.set(0, 0.02, -0.05);
+      this.tailPivot.add(tail);
+    } else if (hat === 'shiba') {
+      // Sculpted Overcooked 2 Shiba Inu Chef!
+      const shibaGold = clayMat(0xe89c48, { roughness: 0.56 });
+      const cream = clayMat(0xfff6e5, { roughness: 0.52 });
+      const darkNose = clayMat(0x2d2420, { roughness: 0.35 });
+      this.headMesh.material = shibaGold;
+
+      const cheekMask = new THREE.Mesh(G_SPHERE, cream);
+      cheekMask.scale.set(0.32, 0.2, 0.22);
+      cheekMask.position.set(0, -0.09, 0.21);
+      const snout = new THREE.Mesh(G_SPHERE, cream);
+      snout.scale.set(0.16, 0.11, 0.16);
+      snout.position.set(0, -0.05, 0.33);
+      const nose = new THREE.Mesh(G_SPHERE, darkNose);
+      nose.scale.set(0.055, 0.04, 0.045);
+      nose.position.set(0, -0.01, 0.45);
+      this.animalFaceGroup.add(cheekMask, snout, nose);
+
+      // Cute white Shiba eyebrow dots + perky triangular ears
+      for (const side of [-1, 1]) {
+        const dot = new THREE.Mesh(G_SPHERE, cream);
+        dot.scale.set(0.048, 0.032, 0.025);
+        dot.position.set(side * 0.12, 0.145, 0.32);
+        this.animalFaceGroup.add(dot);
+
+        const ear = new THREE.Mesh(G_CONE, shibaGold);
+        ear.scale.set(0.135, 0.26, 0.12);
+        ear.position.set(side * 0.23, 0.08, 0.02);
+        ear.rotation.z = -side * 0.26;
+        ear.castShadow = true;
+        const inner = new THREE.Mesh(G_CONE, cream);
+        inner.scale.set(0.075, 0.16, 0.06);
+        inner.position.set(side * 0.23, 0.07, 0.075);
+        inner.rotation.z = -side * 0.26;
+        this.hatGroup.add(ear, inner);
+      }
+      this.addMiniChefToque(this.hatGroup, 0.03, 0.62, 0.1);
+
+      // Curled Shiba donut tail!
+      const tail = new THREE.Mesh(G_TORUS, shibaGold);
+      tail.scale.set(0.12, 0.12, 0.22);
+      tail.position.set(0, 0.09, -0.08);
+      tail.rotation.y = Math.PI / 2;
+      tail.castShadow = true;
+      this.tailPivot.add(tail);
+    } else if (hat === 'penguin') {
+      // Sculpted Overcooked 2 Penguin Chef!
+      const navy = clayMat(0x28385e, { roughness: 0.45 });
+      const white = clayMat(0xfffdf9, { roughness: 0.48 });
+      const orange = glossyMat(0xff9f1c, 0.25);
+      this.headMesh.material = navy;
+
+      for (const side of [-1, 1]) {
+        const faceOval = new THREE.Mesh(G_SPHERE, white);
+        faceOval.scale.set(0.18, 0.22, 0.14);
+        faceOval.position.set(side * 0.1, -0.02, 0.25);
+        this.animalFaceGroup.add(faceOval);
+      }
+      const beak = new THREE.Mesh(G_CONE, orange);
+      beak.rotation.x = Math.PI / 2;
+      beak.scale.set(0.095, 0.18, 0.07);
+      beak.position.set(0, -0.04, 0.4);
+      beak.castShadow = true;
+      this.animalFaceGroup.add(beak);
+      this.addMiniChefToque(this.hatGroup, 0.04, 0.66, -0.08);
+
+      const tail = new THREE.Mesh(G_CONE, navy);
+      tail.rotation.x = -1.1;
+      tail.scale.set(0.09, 0.18, 0.09);
+      tail.position.set(0, 0.02, -0.08);
+      this.tailPivot.add(tail);
     } else if (hat === 'bow') {
+      this.headMesh.material = clayMat(0xffe1c6, { roughness: 0.48 });
       const ribbon = glossyMat(0xff4d6d, 0.25);
       const center = glossyMat(0xffccd5, 0.25);
       for (const side of [-1, 1]) {
@@ -499,6 +676,11 @@ export class ChefRig3D {
 
   triggerCelebrate(): void {
     this.celebrateTimer = 0.55;
+    this.popImpulse = 1.0;
+  }
+
+  triggerTeleportPop(): void {
+    this.teleportTimer = 0.35;
     this.popImpulse = 1.0;
   }
 
@@ -655,9 +837,28 @@ export class ChefRig3D {
       this.bodyPivot.scale.set(sx, sy, sx);
     }
 
-    // Secondary playful hat wiggle + celebration hop lift!
-    this.hatGroup.rotation.z = Math.sin(this.walkPhase) * (isMoving ? 0.09 : 0.02);
-    this.hatGroup.rotation.x = isDashing ? -0.18 : 0;
+    // Secondary playful hat wiggle, wagging animal tail, dash speed-burst & portal spin-pop!
+    this.hatGroup.rotation.z = Math.sin(this.walkPhase) * (isMoving ? 0.1 : 0.025);
+    this.hatGroup.rotation.x = isDashing ? -0.22 : 0;
+
+    const tailSpeed = this.celebrateTimer > 0 ? 22 : isDashing ? 18 : isMoving ? 11 : 4.2;
+    this.tailPivot.rotation.y = Math.sin(nowSec * tailSpeed + chef.seat) * (isMoving || this.celebrateTimer > 0 ? 0.55 : 0.24);
+
+    this.dashAuraRing.visible = isDashing;
+    if (isDashing) {
+      const ds = 0.8 + ((nowSec * 14) % 0.6);
+      this.dashAuraRing.scale.setScalar(ds);
+      (this.dashAuraRing.material as THREE.MeshBasicMaterial).opacity = Math.max(0.15, 1.15 - ds);
+    }
+
+    if (this.teleportTimer > 0) {
+      this.teleportTimer = Math.max(0, this.teleportTimer - dt);
+      const p = this.teleportTimer / 0.35;
+      this.bodyPivot.rotation.y += p * Math.PI * 2;
+      const sc = baseScale * (1 - p * 0.45);
+      this.bodyPivot.scale.set(sc, baseScale * (1 + p * 0.45), sc);
+    }
+
     if (celebrateLift > 0) {
       this.bodyPivot.position.y += celebrateLift;
     }

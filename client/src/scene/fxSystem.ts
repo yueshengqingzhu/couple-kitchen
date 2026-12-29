@@ -169,11 +169,20 @@ export class FxSystem3D {
           break;
         case 'bridge_drop':
           this.spawnBurst(x, 0.35, z, 0x48cae4, 20, 3.2, 0.13);
-          this.spawnPopup(x, 1.75, z, '掉河里啦!', '#0096c7');
+          this.spawnPopup(x, 1.75, z, ev.text ?? '掉河里啦!', '#0096c7');
           this.addShake(0.28);
           break;
         case 'bridge_open':
           this.spawnBurst(x, 0.25, z, 0x95d5b2, 8, 1.6, 0.08);
+          break;
+        case 'portal_warp':
+          this.spawnBurst(x, 0.75, z, 0x00d9ff, 14, 2.8, 0.11);
+          this.spawnBurst(x, 0.75, z, 0xff7b00, 10, 2.2, 0.09);
+          if (ev.text) this.spawnPopup(x, 1.85, z, ev.text, '#00b4d8');
+          break;
+        case 'truck_horn':
+          this.spawnPopup(x, 2.2, z, ev.text ?? '🚛 卡车分合预警!', '#ff9f1c');
+          this.addShake(0.22);
           break;
         case 'invalid_combo':
           this.spawnPopup(x, 1.65, z, '配不上!', '#ff595e');
@@ -284,7 +293,7 @@ export class FxSystem3D {
               { growRate: 0.28, opacity: 0.58 }
             );
           }
-        } else if (tile.type === 'stove' && tile.item?.kind === 'cookware') {
+        } else if ((tile.type === 'stove' || tile.type === 'oven') && tile.item?.kind === 'cookware') {
           const cw = tile.item;
           if (cw.state === 'cooked' && resolveCookwareResult(cw) !== null && cw.burnTimer > 2.0) {
             // Pre-burn ominous thick black smoke!

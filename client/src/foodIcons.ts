@@ -73,6 +73,36 @@ export const DISH_SVGS: Record<DishId, string> = {
     <circle cx="26" cy="18" r="3.8" fill="#ff8fab"/>
     <circle cx="19" cy="21" r="3.2" fill="#ffbe0b"/>
   </svg>`,
+  margherita_pizza: `<svg viewBox="0 0 40 40" width="28" height="28">
+    <circle cx="20" cy="21" r="15" fill="#e09f3e" stroke="#6c3d1e" stroke-width="2"/>
+    <circle cx="20" cy="21" r="11.5" fill="#e63946"/>
+    <circle cx="15" cy="17" r="3.4" fill="#fff8eb"/><circle cx="25" cy="18" r="3.2" fill="#fff8eb"/><circle cx="20" cy="26" r="3.4" fill="#fff8eb"/>
+    <ellipse cx="20" cy="20" rx="2.5" ry="1.4" fill="#40916c" transform="rotate(-25 20 20)"/>
+    <ellipse cx="15" cy="24" rx="2.2" ry="1.2" fill="#40916c" transform="rotate(30 15 24)"/>
+  </svg>`,
+  beef_pizza: `<svg viewBox="0 0 40 40" width="28" height="28">
+    <circle cx="20" cy="21" r="15" fill="#e09f3e" stroke="#6c3d1e" stroke-width="2"/>
+    <circle cx="20" cy="21" r="11.5" fill="#ffbe0b"/>
+    <rect x="12" y="14" width="7" height="4" rx="1.8" fill="#7f2b20" transform="rotate(-20 15 16)"/>
+    <rect x="21" y="16" width="7" height="4" rx="1.8" fill="#7f2b20" transform="rotate(24 24 18)"/>
+    <rect x="15" y="23" width="8" height="4" rx="1.8" fill="#7f2b20" transform="rotate(10 19 25)"/>
+  </svg>`,
+  xiaolongbao: `<svg viewBox="0 0 40 40" width="28" height="28">
+    <circle cx="20" cy="22" r="15" fill="#d4a373" stroke="#7f4f24" stroke-width="2"/>
+    <circle cx="20" cy="22" r="12" fill="#bc8a5f"/>
+    <circle cx="14" cy="24" r="5" fill="#fffdf8" stroke="#c9b8a3" stroke-width="1.4"/>
+    <circle cx="26" cy="24" r="5" fill="#fffdf8" stroke="#c9b8a3" stroke-width="1.4"/>
+    <circle cx="20" cy="15" r="5" fill="#fffdf8" stroke="#c9b8a3" stroke-width="1.4"/>
+    <circle cx="14" cy="23" r="1.2" fill="#d4a373"/><circle cx="26" cy="23" r="1.2" fill="#d4a373"/><circle cx="20" cy="14" r="1.2" fill="#d4a373"/>
+  </svg>`,
+  shrimp_dumpling: `<svg viewBox="0 0 40 40" width="28" height="28">
+    <circle cx="20" cy="22" r="15" fill="#d4a373" stroke="#7f4f24" stroke-width="2"/>
+    <circle cx="20" cy="22" r="12" fill="#bc8a5f"/>
+    <ellipse cx="14" cy="24" rx="5.5" ry="4" fill="#d8f3dc" stroke="#52b788" stroke-width="1.5"/>
+    <ellipse cx="26" cy="24" rx="5.5" ry="4" fill="#d8f3dc" stroke="#52b788" stroke-width="1.5"/>
+    <ellipse cx="20" cy="16" rx="5.5" ry="4" fill="#d8f3dc" stroke="#52b788" stroke-width="1.5"/>
+    <circle cx="14" cy="24" r="2" fill="#ff758f"/><circle cx="26" cy="24" r="2" fill="#ff758f"/><circle cx="20" cy="16" r="2" fill="#ff758f"/>
+  </svg>`,
 };
 
 export const COMP_BADGES: Record<DishComponent, { label: string; dot: string; prep?: string }> = {
@@ -89,4 +119,8 @@ export const COMP_BADGES: Record<DishComponent, { label: string; dot: string; pr
   tomato_beef_hotpot: { label: '番茄肥牛', dot: '#c1121f', prep: '🍲' },
   mushroom_shrimp_hotpot: { label: '菌菇虾滑', dot: '#e9c46a', prep: '🍲' },
   deluxe_hotpot: { label: '全家福', dot: '#ff4d6d', prep: '🍲' },
+  margherita_pizza: { label: '番茄芝士烤', dot: '#e63946', prep: '🔥' },
+  beef_pizza: { label: '肥牛芝士烤', dot: '#ffbe0b', prep: '🔥' },
+  xiaolongbao: { label: '肉馅蒸包', dot: '#fff8eb', prep: '🥟' },
+  shrimp_dumpling: { label: '鲜虾蒸饺', dot: '#52b788', prep: '🥟' },
 };

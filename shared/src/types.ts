@@ -10,11 +10,13 @@ export type IngredientType =
   | 'nori'
   | 'beef'
   | 'mushroom'
-  | 'shrimp';
+  | 'shrimp'
+  | 'dough'
+  | 'cheese';
 
 export type IngredientState = 'raw' | 'chopped' | 'cooked' | 'burnt';
 
-export type CookwareType = 'pan' | 'pot';
+export type CookwareType = 'pan' | 'pot' | 'oven_tray' | 'steamer';
 
 export type CookwareState = 'empty' | 'cooking' | 'cooked' | 'burnt';
 
@@ -25,7 +27,9 @@ export type CookableToken =
   | 'rice'
   | 'beef'
   | 'mushroom_chopped'
-  | 'shrimp';
+  | 'shrimp'
+  | 'dough'
+  | 'cheese_chopped';
 
 export type CookedDishId =
   | 'patty_cooked'
@@ -34,7 +38,11 @@ export type CookedDishId =
   | 'rice_cooked'
   | 'tomato_beef_hotpot'
   | 'mushroom_shrimp_hotpot'
-  | 'deluxe_hotpot';
+  | 'deluxe_hotpot'
+  | 'margherita_pizza'
+  | 'beef_pizza'
+  | 'xiaolongbao'
+  | 'shrimp_dumpling';
 
 export type DishComponent =
   | 'bun'
@@ -55,7 +63,11 @@ export type DishId =
   | 'combo_sushi'
   | 'tomato_beef_hotpot'
   | 'mushroom_shrimp_hotpot'
-  | 'deluxe_hotpot';
+  | 'deluxe_hotpot'
+  | 'margherita_pizza'
+  | 'beef_pizza'
+  | 'xiaolongbao'
+  | 'shrimp_dumpling';
 
 export interface IngredientItem {
   kind: 'ingredient';
@@ -98,14 +110,17 @@ export type TileType =
   | 'crate'
   | 'chopping'
   | 'stove'
+  | 'oven'
   | 'sink'
   | 'serving'
   | 'plate_return'
   | 'trash'
   | 'conveyor'
   | 'river'
+  | 'highway'
   | 'pressure_plate'
-  | 'bridge';
+  | 'bridge'
+  | 'portal';
 
 export type Direction = 'up' | 'down' | 'left' | 'right';
 
@@ -117,6 +132,8 @@ export interface TileDef {
   conveyorDir?: Direction;
   bridgeGroup?: number;
   timedBridge?: boolean;
+  portalPairId?: number;
+  portalColor?: 'blue' | 'orange';
 }
 
 export interface TileState extends TileDef {
@@ -129,7 +146,7 @@ export interface TileState extends TileDef {
   platePressed?: boolean;
 }
 
-export type LevelTheme = 'burger' | 'river' | 'sushi' | 'hotpot' | 'nightmarket';
+export type LevelTheme = 'burger' | 'river' | 'sushi' | 'hotpot' | 'nightmarket' | 'highway' | 'portal';
 
 export interface LevelDefinition {
   id: number;
@@ -147,7 +164,7 @@ export interface LevelDefinition {
 }
 
 export type ApronColor = '#ff7b7b' | '#6ec6ff' | '#ffd166' | '#95d5b2' | '#c792ea' | '#ff9f68';
-export type HatStyle = 'chef_hat' | 'cat_ears' | 'bear_ears' | 'bow';
+export type HatStyle = 'chef_hat' | 'cat_ears' | 'bear_ears' | 'shiba' | 'penguin' | 'bow';
 
 export interface ChefAppearance {
   color: ApronColor;
@@ -195,6 +212,7 @@ export interface ThrownItem {
   dirY: number;
   distanceTraveled: number;
   maxDistance: number;
+  warped?: boolean;
 }
 
 export interface FloorItem {
@@ -267,7 +285,9 @@ export type GameEventType =
   | 'emote'
   | 'pickup'
   | 'bridge_open'
-  | 'bridge_drop';
+  | 'bridge_drop'
+  | 'portal_warp'
+  | 'truck_horn';
 
 export interface GameEvent {
   type: GameEventType;

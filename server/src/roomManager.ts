@@ -15,7 +15,7 @@ import {
 } from '@couple-kitchen/shared';
 
 const VALID_COLORS = new Set<ApronColor>(['#ff7b7b', '#6ec6ff', '#ffd166', '#95d5b2', '#c792ea', '#ff9f68']);
-const VALID_HATS = new Set<HatStyle>(['chef_hat', 'cat_ears', 'bear_ears', 'bow']);
+const VALID_HATS = new Set<HatStyle>(['chef_hat', 'cat_ears', 'bear_ears', 'shiba', 'penguin', 'bow']);
 
 function sanitizeAppearance(raw: ChefAppearance | null | undefined): ChefAppearance {
   const color = raw && VALID_COLORS.has(raw.color) ? raw.color : '#ff7b7b';
@@ -323,7 +323,7 @@ export class RoomManager {
       if (!host) return { ok: false, error: '房主不在线' };
       const partnerAppearance: ChefAppearance = {
         color: host.appearance.color === '#6ec6ff' ? '#ff7b7b' : '#6ec6ff',
-        hat: host.appearance.hat === 'cat_ears' ? 'chef_hat' : 'cat_ears',
+        hat: host.appearance.hat === 'shiba' ? 'cat_ears' : 'shiba',
       };
       room.soloMode = true;
       room.simulation = new KitchenSimulation(

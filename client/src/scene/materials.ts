@@ -124,6 +124,46 @@ export const THEME_PALETTES: Record<LevelTheme, Theme3DPalette> = {
     windowGlow: 0xffd166,
     signText: '夜市大排档',
   },
+  highway: {
+    sky: 0x1d2d44,
+    ambient: 0xfff0d8,
+    floorA: '#d9d9d9',
+    floorB: '#c5c9d1',
+    butcherA: '#c98842',
+    butcherB: '#b2722e',
+    cabinetBase: '#d62828',
+    cabinetDark: '#9d1b1b',
+    wallTile: '#eef2f7',
+    wallWainscot: '#495057',
+    trim: 0x2b2d42,
+    accent: 0xffbe0b,
+    awningA: '#f77f00',
+    awningB: '#fff8eb',
+    surroundA: '#3a404d',
+    surroundB: '#2d323e',
+    windowGlow: 0xffe066,
+    signText: '极速双卡车',
+  },
+  portal: {
+    sky: 0x14132b,
+    ambient: 0xe6f0ff,
+    floorA: '#e3e8f8',
+    floorB: '#cfd8f0',
+    butcherA: '#6c7ae0',
+    butcherB: '#5865c9',
+    cabinetBase: '#3a3269',
+    cabinetDark: '#261f4a',
+    wallTile: '#e8ecfc',
+    wallWainscot: '#312b5e',
+    trim: 0x1d193d,
+    accent: 0x00d9ff,
+    awningA: '#00b4d8',
+    awningB: '#ff9f1c',
+    surroundA: '#1d1b38',
+    surroundB: '#16142c',
+    windowGlow: 0x90e0ef,
+    signText: '量子传送门厨房',
+  },
 };
 
 const matCache = new Map<string, THREE.MeshStandardMaterial>();
@@ -743,6 +783,36 @@ export function createNeonSignTexture(title: string): THREE.CanvasTexture {
   ctx.fillText(`★ ${title} ★`, 256, 98);
 
   const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
+export function createHighwayTexture(): THREE.CanvasTexture {
+  const canvas = document.createElement('canvas');
+  canvas.width = 256;
+  canvas.height = 512;
+  const ctx = canvas.getContext('2d')!;
+
+  ctx.fillStyle = '#363b47';
+  ctx.fillRect(0, 0, 256, 512);
+
+  ctx.fillStyle = 'rgba(255,255,255,0.04)';
+  for (let i = 0; i < 400; i++) {
+    ctx.fillRect((i * 73) % 256, (i * 137) % 512, 3, 3);
+  }
+
+  ctx.fillStyle = '#e9ecef';
+  ctx.fillRect(10, 0, 8, 512);
+  ctx.fillRect(238, 0, 8, 512);
+
+  ctx.fillStyle = '#ffbe0b';
+  for (let y = 16; y < 512; y += 96) {
+    ctx.fillRect(120, y, 16, 56);
+  }
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.wrapS = THREE.RepeatWrapping;
+  tex.wrapT = THREE.RepeatWrapping;
   tex.colorSpace = THREE.SRGBColorSpace;
   return tex;
 }

@@ -20,9 +20,11 @@ const STARS_KEY = 'ck_level_stars';
 const COLORS: ApronColor[] = ['#ff7b7b', '#6ec6ff', '#ffd166', '#95d5b2', '#c792ea', '#ff9f68'];
 
 const HATS: Array<{ id: HatStyle; icon: string; label: string }> = [
-  { id: 'chef_hat', icon: '👨‍🍳', label: '厨师帽' },
-  { id: 'cat_ears', icon: '🐱', label: '猫耳' },
-  { id: 'bear_ears', icon: '🐻', label: '熊耳' },
+  { id: 'chef_hat', icon: '👨‍🍳', label: '厨师' },
+  { id: 'cat_ears', icon: '🐱', label: '橘猫' },
+  { id: 'bear_ears', icon: '🐼', label: '熊猫' },
+  { id: 'shiba', icon: '🐕', label: '柴犬' },
+  { id: 'penguin', icon: '🐧', label: '企鹅' },
   { id: 'bow', icon: '🎀', label: '蝴蝶结' },
 ];
 
@@ -32,6 +34,8 @@ function interactHintIcon(hint: string): string {
   if (hint.includes('灭火')) return '🧯';
   if (hint.includes('出餐')) return '🛎️';
   if (hint.includes('装盘')) return '🍽️';
+  if (hint.includes('烤')) return '🍕';
+  if (hint.includes('蒸')) return '🥟';
   if (hint.includes('下锅') || hint.includes('锅')) return '🍳';
   if (hint.includes('倒掉')) return '🗑️';
   if (hint.includes('放')) return '📥';
@@ -125,6 +129,9 @@ export class UIController {
   private pauseCountdown = el<HTMLElement>('pause-countdown');
   private btnEndEarly = el<HTMLButtonElement>('btn-end-early');
   private resultsOverlay = el<HTMLElement>('results-overlay');
+  private roundBanner = el<HTMLElement>('round-banner');
+  private finalTenVignette = el<HTMLElement>('final-ten-vignette');
+  private bannerTimers: number[] = [];
 
   constructor(handlers: UIHandlers, initialMuted: boolean) {
     this.handlers = handlers;
@@ -161,6 +168,48 @@ export class UIController {
       // ignore
     }
     return { nickname: '主厨一号', appearance: { color: '#ff7b7b', hat: 'chef_hat' } };
+  }
+
+  getStarsMap(): Record<number, number> {
+    return this.loadStars();
+  }
+
+  playRoundStartCeremony(onBeep: (kind: 'countdown' | 'go_bell') => void): void {
+    this.clearBannerTimers();
+    const steps: Array<{ delay: number; text: string; sound: 'countdown' | 'go_bell'; go?: boolean }> = [
+      { delay: 0, text: '3', sound: 'countdown' },
+      { delay: 520, text: '2', sound: 'countdown' },
+      { delay: 1040, text: '1', sound: 'countdown' },
+      { delay: 1560, text: '🔥 开火营业！', sound: 'go_bell', go: true },
+    ];
+    for (const s of steps) {
+      const id = window.setTimeout(() => {
+        this.roundBanner.textContent = s.text;
+        this.roundBanner.classList.remove('hidden', 'go-pop', 'num-pop');
+        void this.roundBanner.offsetWidth;
+        this.roundBanner.classList.add(s.go ? 'go-pop' : 'num-pop');
+        onBeep(s.sound);
+      }, s.delay);
+      this.bannerTimers.push(id);
+    }
+    const hideId = window.setTimeout(() => {
+      this.roundBanner.classList.add('hidden');
+    }, 2350);
+    this.bannerTimers.push(hideId);
+  }
+
+  showTimesUpBanner(): void {
+    this.clearBannerTimers();
+    this.roundBanner.textContent = '🔔 停火时间到！';
+    this.roundBanner.classList.remove('hidden', 'num-pop');
+    this.roundBanner.classList.add('go-pop');
+    const id = window.setTimeout(() => this.roundBanner.classList.add('hidden'), 1400);
+    this.bannerTimers.push(id);
+  }
+
+  private clearBannerTimers(): void {
+    for (const id of this.bannerTimers) clearTimeout(id);
+    this.bannerTimers = [];
   }
 
   private saveProfile(): void {
@@ -474,6 +523,10 @@ export class UIController {
     const secs = Math.floor(snapshot.timeRemaining % 60);
     this.hudTimerText.textContent = `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
     this.hudTimer.classList.toggle('urgent', snapshot.timeRemaining <= 30);
+    this.finalTenVignette.classList.toggle(
+      'hidden',
+      !(snapshot.timeRemaining <= 10 && snapshot.timeRemaining > 0)
+    );
 
     this.hudScore.textContent = String(snapshot.score);
     if (snapshot.combo >= 2) {
@@ -519,7 +572,8 @@ export class UIController {
       if (!id || !activeIds.has(id)) child.remove();
     }
 
-    for (const ord of snapshot.orders) {
+    for (let idx = 0; idx < snapshot.orders.length; idx++) {
+      const ord = snapshot.orders[idx];
       const recipe = DISH_RECIPES[ord.dishId];
       const pct = Math.max(0, Math.min(100, (ord.timeRemaining / ord.maxTime) * 100));
       const barColor = pct > 50 ? '#2ec4b6' : pct > 25 ? '#ffbe0b' : '#e63946';
@@ -529,6 +583,11 @@ export class UIController {
         ticket = document.createElement('div');
         ticket.className = 'order-ticket';
         ticket.dataset.orderId = ord.id;
+
+        const prioBadge = document.createElement('span');
+        prioBadge.className = 'priority-pill';
+        prioBadge.textContent = '★优先连击';
+        ticket.appendChild(prioBadge);
 
         const barBg = document.createElement('div');
         barBg.className = 'ticket-bar-bg';
@@ -575,6 +634,7 @@ export class UIController {
         this.hudOrders.appendChild(ticket);
       }
 
+      ticket.classList.toggle('priority', idx === 0);
       ticket.classList.toggle('panic', pct <= 25);
       const fill = ticket.querySelector<HTMLElement>('.ticket-bar-fill');
       if (fill) {

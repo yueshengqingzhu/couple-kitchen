@@ -98,7 +98,11 @@
           <div id="lobby-players" class="players-row"></div>
 
           <div class="levels-section">
-            <div class="section-title">🗺️ 选择主题 3D 厨房（5 关全开放 · 本地记录最高星级）</div>
+            <div class="section-title">🚐 3D 餐车世界地图（7 大主题厨房全开放 · 点击地图站点或卡片驾驶出发）</div>
+            <div class="world-map-wrap">
+              <canvas id="world-map-canvas" class="world-map-canvas"></canvas>
+              <div class="world-map-tip">点击岛上站点可驾驶餐车选关 ✨</div>
+            </div>
             <div id="level-list" class="level-list"></div>
           </div>
         </div>
@@ -113,6 +117,12 @@
       <!-- In-Game Screen -->
       <section id="screen-game" class="screen screen-game hidden">
         <canvas id="game-canvas"></canvas>
+
+        <!-- Final 10-second urgent red pulse vignette -->
+        <div id="final-ten-vignette" class="final-ten-vignette hidden"></div>
+
+        <!-- Overcooked-style Ready / Go / Time's Up Ceremony Banner -->
+        <div id="round-banner" class="round-banner hidden"></div>
 
         <!-- Left half floating joystick capture zone -->
         <div id="joystick-zone" class="joystick-zone"></div>

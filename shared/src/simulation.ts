@@ -132,6 +132,8 @@ export class KitchenSimulation {
   private inputs: [PlayerInput, PlayerInput] = [idleInput(), idleInput()];
   private stats: [PlayerStats, PlayerStats] = [emptyStats(), emptyStats()];
   private bumpCooldown: [number, number] = [0, 0];
+  private portalCooldown: [number, number] = [0, 0];
+  private lastWarnHornPeriod = -1;
   private knockback: [{ vx: number; vy: number; ttl: number }, { vx: number; vy: number; ttl: number }] = [
     { vx: 0, vy: 0, ttl: 0 },
     { vx: 0, vy: 0, ttl: 0 },
@@ -316,6 +318,9 @@ export class KitchenSimulation {
     // Update pressure plates & timed moving bridges (and splash-rescue any chef caught on a retracting bridge!)
     this.stepBridges(dt, events);
 
+    // Process paired glowing portals for chefs!
+    this.stepPortals(dt, events);
+
     this.refreshChefTargets();
 
     // Process edge-triggered interact sequentially (prevents race duplication!)
@@ -446,9 +451,44 @@ export class KitchenSimulation {
   private isTileWalkable(tx: number, ty: number): boolean {
     const tile = this.getTile(tx, ty);
     if (!tile) return false;
-    if (tile.type === 'floor' || tile.type === 'pressure_plate') return true;
+    if (tile.type === 'floor' || tile.type === 'pressure_plate' || tile.type === 'portal') return true;
     if (tile.type === 'bridge') return Boolean(tile.bridgeOpen);
     return false;
+  }
+
+  private findPairedPortal(tile: TileState): TileState | undefined {
+    if (tile.type !== 'portal' || tile.portalPairId === undefined) return undefined;
+    return this.tiles.find(
+      (t) =>
+        t.type === 'portal' &&
+        t.portalPairId === tile.portalPairId &&
+        (t.x !== tile.x || t.y !== tile.y)
+    );
+  }
+
+  private stepPortals(dt: number, events: GameEvent[]): void {
+    for (const seat of [0, 1] as const) {
+      if (this.portalCooldown[seat] > 0) {
+        this.portalCooldown[seat] = Math.max(0, this.portalCooldown[seat] - dt);
+        continue;
+      }
+      const chef = this.chefs[seat];
+      const tx = Math.floor(chef.x);
+      const ty = Math.floor(chef.y);
+      const tile = this.getTile(tx, ty);
+      if (!tile || tile.type !== 'portal') continue;
+      if (Math.hypot(chef.x - (tile.x + 0.5), chef.y - (tile.y + 0.5)) > 0.44) continue;
+      const partner = this.findPairedPortal(tile);
+      if (!partner) continue;
+
+      events.push({ type: 'portal_warp', x: tile.x + 0.5, y: tile.y + 0.5, seat });
+      chef.x = partner.x + 0.5;
+      chef.y = partner.y + 0.5;
+      chef.busyAction = null;
+      chef.busyTile = null;
+      this.portalCooldown[seat] = 0.85;
+      events.push({ type: 'portal_warp', x: partner.x + 0.5, y: partner.y + 0.5, seat, text: '传送!' });
+    }
   }
 
   private stepBridges(dt: number, events: GameEvent[]): void {
@@ -472,6 +512,16 @@ export class KitchenSimulation {
     const timedPeriodIndex = Math.floor(this.bridgeClock / TIMED_BRIDGE_CYCLE);
     const timedOpen = timedPeriodIndex % 2 === 0;
     const timedWarn = TIMED_BRIDGE_CYCLE - phaseInCycle <= TIMED_BRIDGE_WARN;
+
+    if (timedWarn && this.level.theme === 'highway' && this.lastWarnHornPeriod !== timedPeriodIndex) {
+      this.lastWarnHornPeriod = timedPeriodIndex;
+      events.push({
+        type: 'truck_horn',
+        x: this.level.width / 2,
+        y: this.level.height / 2,
+        text: timedOpen ? '卡车即将分离!' : '卡车即将对接!',
+      });
+    }
 
     for (const tile of this.tiles) {
       if (tile.type !== 'bridge') continue;
@@ -503,7 +553,7 @@ export class KitchenSimulation {
               x: tile.x + 0.5,
               y: tile.y + 0.5,
               seat: chef.seat,
-              text: '掉河里啦!',
+              text: this.level.theme === 'highway' ? '掉高速路啦!' : '掉河里啦!',
             });
           }
         }
@@ -639,8 +689,10 @@ export class KitchenSimulation {
           tile.type === 'floor' ||
           tile.type === 'wall' ||
           tile.type === 'river' ||
+          tile.type === 'highway' ||
           tile.type === 'pressure_plate' ||
-          tile.type === 'bridge'
+          tile.type === 'bridge' ||
+          tile.type === 'portal'
         )
           continue;
 
@@ -698,7 +750,10 @@ export class KitchenSimulation {
     if (tile.type === 'sink' && held.kind === 'plate' && held.dirty && !tile.item) return '放入洗';
     if (tile.item) {
       if (held.kind === 'ingredient' && tile.item.kind === 'cookware') {
-        return canAddIngredientToCookware(tile.item, held) ? '下锅' : '不匹配';
+        if (!canAddIngredientToCookware(tile.item, held)) return '不匹配';
+        if (tile.item.cookwareType === 'oven_tray') return '放烤盘';
+        if (tile.item.cookwareType === 'steamer') return '放蒸笼';
+        return '下锅';
       }
       if (held.kind === 'ingredient' && tile.item.kind === 'plate') {
         return canAddToPlate(tile.item, held) ? '装盘' : '不匹配';
@@ -867,7 +922,12 @@ export class KitchenSimulation {
   }
 
   private canPlaceOnTile(tile: TileState, item: Item): boolean {
-    if (tile.type === 'stove') return item.kind === 'cookware';
+    if (tile.type === 'stove') {
+      return item.kind === 'cookware' && item.cookwareType !== 'oven_tray';
+    }
+    if (tile.type === 'oven') {
+      return item.kind === 'cookware' && item.cookwareType === 'oven_tray';
+    }
     if (tile.type === 'chopping') return item.kind === 'ingredient';
     if (tile.type === 'counter' || tile.type === 'pass_counter' || tile.type === 'conveyor') {
       return true;
@@ -1035,7 +1095,7 @@ export class KitchenSimulation {
         y: tile.y + 0.5,
         seat,
         value: gained,
-        text: `+${gained}`,
+        text: this.combo >= 2 ? `+${gained} 🔥x${this.combo}` : `+${gained}`,
       });
     } else {
       // Wrong dish penalty
@@ -1128,7 +1188,10 @@ export class KitchenSimulation {
     let currentFireCount = this.tiles.filter((t) => t.onFire).length;
 
     for (const tile of this.tiles) {
-      if (tile.type === 'stove' && tile.item?.kind === 'cookware') {
+      const canCookHere =
+        (tile.type === 'stove' && tile.item?.kind === 'cookware' && tile.item.cookwareType !== 'oven_tray') ||
+        (tile.type === 'oven' && tile.item?.kind === 'cookware' && tile.item.cookwareType === 'oven_tray');
+      if (canCookHere && tile.item?.kind === 'cookware') {
         const cw = tile.item;
         if (cw.state === 'cooking') {
           const target = this.cookTargetSec.get(cw.id) ?? BASE_COOK_TIME;
@@ -1173,7 +1236,11 @@ export class KitchenSimulation {
             (n): n is TileState =>
               Boolean(n) &&
               !n!.onFire &&
-              (n!.type === 'counter' || n!.type === 'stove' || n!.type === 'chopping' || n!.type === 'pass_counter')
+              (n!.type === 'counter' ||
+                n!.type === 'stove' ||
+                n!.type === 'oven' ||
+                n!.type === 'chopping' ||
+                n!.type === 'pass_counter')
           );
           if (neighbors.length > 0) {
             newFires.push(neighbors[0]);
@@ -1310,10 +1377,23 @@ export class KitchenSimulation {
         continue;
       }
 
-      // Check out-of-bounds or wall stop
+      // Check out-of-bounds, portal warp, or wall stop
       const tx = Math.floor(th.x);
       const ty = Math.floor(th.y);
       const tile = this.getTile(tx, ty);
+
+      if (tile?.type === 'portal' && !th.warped) {
+        const partner = this.findPairedPortal(tile);
+        if (partner) {
+          events.push({ type: 'portal_warp', x: tile.x + 0.5, y: tile.y + 0.5, seat: th.throwerSeat });
+          th.x = partner.x + 0.5 + th.dirX * 0.35;
+          th.y = partner.y + 0.5 + th.dirY * 0.35;
+          th.warped = true;
+          events.push({ type: 'portal_warp', x: partner.x + 0.5, y: partner.y + 0.5, seat: th.throwerSeat });
+          continue;
+        }
+      }
+
       const hitBoundary = !tile || tile.type === 'wall';
 
       if (hitBoundary || th.distanceTraveled >= th.maxDistance - 1e-4) {
@@ -1330,7 +1410,7 @@ export class KitchenSimulation {
       return;
     }
 
-    if (tile.type === 'river' || (tile.type === 'bridge' && !tile.bridgeOpen)) {
+    if (tile.type === 'river' || tile.type === 'highway' || (tile.type === 'bridge' && !tile.bridgeOpen)) {
       events.push({ type: 'splash', x: tile.x + 0.5, y: tile.y + 0.5, seat: th.throwerSeat });
       return;
     }

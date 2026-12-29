@@ -158,7 +158,7 @@ export class SoundEngine {
     src.start(now);
   }
 
-  play(eventType: GameEventType | 'countdown' | 'match_end'): void {
+  play(eventType: GameEventType | 'countdown' | 'go_bell' | 'final_tick' | 'match_end'): void {
     if (this.muted || !this.ctx || this.ctx.state !== 'running') return;
 
     switch (eventType) {
@@ -224,11 +224,29 @@ export class SoundEngine {
       case 'bridge_open':
         this.tone(330, 0.08, 'triangle', 0.1, 0, 520);
         break;
+      case 'portal_warp':
+        this.tone(420, 0.14, 'sine', 0.14, 0, 1280);
+        this.tone(840, 0.14, 'triangle', 0.1, 0.06, 1680);
+        break;
+      case 'truck_horn':
+        // Classic Overcooked semi-truck dual-tone air horn!
+        this.tone(185, 0.28, 'sawtooth', 0.13, 0);
+        this.tone(233, 0.28, 'sawtooth', 0.12, 0);
+        this.tone(185, 0.34, 'sawtooth', 0.13, 0.34);
+        this.tone(233, 0.34, 'sawtooth', 0.12, 0.34);
+        break;
       case 'emote':
         this.tone(720, 0.07, 'sine', 0.12, 0, 1020);
         break;
       case 'countdown':
-        this.tone(587.33, 0.09, 'triangle', 0.13);
+        this.tone(587.33, 0.11, 'triangle', 0.16);
+        break;
+      case 'go_bell':
+        this.tone(880, 0.12, 'triangle', 0.18, 0);
+        this.tone(1318.5, 0.28, 'sine', 0.18, 0.07);
+        break;
+      case 'final_tick':
+        this.tone(980, 0.06, 'square', 0.09);
         break;
       case 'match_end':
         this.tone(523.25, 0.12, 'triangle', 0.15, 0);

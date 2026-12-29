@@ -62,6 +62,8 @@ export function buildIngredient3D(type: IngredientType, state: 'raw' | 'chopped'
     kkName = state === 'chopped' ? 'food_ingredient_tomato_slices' : 'food_ingredient_tomato';
   } else if (type === 'beef') {
     kkName = state === 'chopped' ? 'food_ingredient_steak_pieces' : 'food_ingredient_steak';
+  } else if (type === 'cheese') {
+    kkName = state === 'chopped' ? 'food_ingredient_cheese_chopped' : 'food_ingredient_cheese';
   }
 
   if (kkName) {
@@ -194,6 +196,15 @@ function buildSingleIngredientPiece(type: IngredientType, sliced: boolean): THRE
       addMesh(g, G_CONE, glossyMat(0xff4d6d, 0.22), [0.15, 0.095, 0.06], [0, 0, -Math.PI / 3], [0.075, 0.14, 0.075]);
       break;
     }
+    case 'dough': {
+      addMesh(g, G_SPHERE, clayMat(0xfaedcd, { roughness: 0.72 }), [0, 0.13, 0], [0, 0, 0], [0.24, 0.15, 0.24]);
+      addMesh(g, G_SPHERE, clayMat(0xfefae0, { roughness: 0.78 }), [0.04, 0.2, 0.02], [0, 0, 0], [0.12, 0.06, 0.12]);
+      break;
+    }
+    case 'cheese': {
+      addMesh(g, G_BOX, glossyMat(0xffc300, 0.3), [0, 0.11, 0], [0, 0.35, 0], [0.28, 0.14, 0.22]);
+      break;
+    }
   }
   return g;
 }
@@ -201,6 +212,42 @@ function buildSingleIngredientPiece(type: IngredientType, sliced: boolean): THRE
 function buildPlateDishVisual(contents: DishComponent[]): THREE.Group {
   const g = new THREE.Group();
   const has = (c: DishComponent) => contents.includes(c);
+
+  // Oven-baked golden pizzas (Margherita & Beef Cheese Pizza!)
+  if (has('margherita_pizza') || has('beef_pizza')) {
+    addMesh(g, G_CYL, clayMat(0xe09f3e, { roughness: 0.56 }), [0, 0.065, 0], [0, 0, 0], [0.3, 0.048, 0.3]);
+    addMesh(g, G_TORUS, clayMat(0xd48c2e, { roughness: 0.52 }), [0, 0.088, 0], [Math.PI / 2, 0, 0], [0.28, 0.28, 0.09]);
+    if (has('margherita_pizza')) {
+      addMesh(g, G_CYL, glossyMat(0xe63946, 0.2), [0, 0.092, 0], [0, 0, 0], [0.25, 0.015, 0.25]);
+      for (const [mx, mz] of [[-0.09, -0.06], [0.09, -0.04], [-0.02, 0.1], [0.08, 0.08]]) {
+        addMesh(g, G_CYL, glossyMat(0xfff8eb, 0.22), [mx, 0.106, mz], [0, 0, 0], [0.068, 0.016, 0.068]);
+      }
+      for (const [bx, bz] of [[-0.02, -0.01], [0.06, -0.09], [-0.1, 0.06]]) {
+        addMesh(g, G_SPHERE, glossyMat(0x40916c, 0.28), [bx, 0.118, bz], [0, 0.5, 0], [0.05, 0.014, 0.03]);
+      }
+    } else {
+      addMesh(g, G_CYL, glossyMat(0xffbe0b, 0.22), [0, 0.092, 0], [0, 0, 0], [0.25, 0.015, 0.25]);
+      for (const [bx, bz, ry] of [[-0.09, -0.06, 0.4], [0.09, -0.04, -0.5], [0, 0.09, 0.2], [-0.07, 0.07, 1.1]]) {
+        addMesh(g, G_BOX, glossyMat(0x7f2b20, 0.3), [bx, 0.11, bz], [0, ry, 0], [0.11, 0.03, 0.065]);
+      }
+    }
+    return g;
+  }
+
+  // Steamed Dim Sum Dumplings (Xiaolongbao & Jade Shrimp Dumplings!)
+  if (has('xiaolongbao') || has('shrimp_dumpling')) {
+    const isShrimp = has('shrimp_dumpling');
+    const skinMat = glossyMat(isShrimp ? 0xd8f3dc : 0xfffdf8, 0.24);
+    for (const [dx, dz] of [[-0.12, 0.07], [0.12, 0.07], [0, -0.11]]) {
+      addMesh(g, G_SPHERE, skinMat, [dx, 0.115, dz], [0, 0, 0], [0.115, 0.095, 0.115]);
+      if (isShrimp) {
+        addMesh(g, G_SPHERE, glossyMat(0xff8fab, 0.2), [dx, 0.14, dz], [0, 0, 0], [0.055, 0.04, 0.055]);
+      } else {
+        addMesh(g, G_CONE, clayMat(0xe6ccb2, { roughness: 0.55 }), [dx, 0.205, dz], [0, 0, 0], [0.045, 0.055, 0.045]);
+      }
+    }
+    return g;
+  }
 
   // Use sculpted KayKit complete burger / stew models for finished classic dishes!
   if (has('bun') && has('patty_cooked')) {
@@ -401,11 +448,27 @@ export function buildCookware3D(cw: CookwareItem): THREE.Group {
   const kkModel =
     cw.cookwareType === 'pan'
       ? tryKayKit('pan_A', 0.68, 0.02)
-      : tryKayKit(cw.state === 'cooked' ? 'pot_A_stew' : 'pot_A', 0.65, 0.02);
+      : cw.cookwareType === 'pot'
+        ? tryKayKit(cw.state === 'cooked' ? 'pot_A_stew' : 'pot_A', 0.65, 0.02)
+        : null;
 
   if (kkModel) {
     if (cw.cookwareType === 'pan') kkModel.rotation.y = Math.PI / 2;
     g.add(kkModel);
+  } else if (cw.cookwareType === 'oven_tray') {
+    // Perforated brushed-steel pizza baking tray with golden rim!
+    const steel = metalMat(0xadb5bd, 0.28, 0.85);
+    const rim = metalMat(0x6c757d, 0.25, 0.88);
+    addMesh(g, G_CYL, steel, [0, 0.045, 0], [0, 0, 0], [0.36, 0.045, 0.36]);
+    addMesh(g, G_TORUS, rim, [0, 0.072, 0], [Math.PI / 2, 0, 0], [0.35, 0.35, 0.07]);
+  } else if (cw.cookwareType === 'steamer') {
+    // Sculpted 2-tier natural woven Bamboo Steamer Basket!
+    const bamboo = clayMat(0xd4a373, { roughness: 0.62 });
+    const band = clayMat(0x9c6644, { roughness: 0.58 });
+    addMesh(g, G_CYL, bamboo, [0, 0.14, 0], [0, 0, 0], [0.34, 0.24, 0.34]);
+    addMesh(g, G_TORUS, band, [0, 0.05, 0], [Math.PI / 2, 0, 0], [0.34, 0.34, 0.06]);
+    addMesh(g, G_TORUS, band, [0, 0.25, 0], [Math.PI / 2, 0, 0], [0.34, 0.34, 0.07]);
+    addMesh(g, G_CYL, clayMat(0xbc8a5f, { roughness: 0.68 }), [0, 0.23, 0], [0, 0, 0], [0.3, 0.02, 0.3]);
   } else if (cw.cookwareType === 'pan') {
     const iron = metalMat(0x2d3142, 0.36, 0.65);
     const rim = metalMat(0x6c757d, 0.25, 0.82);
@@ -424,7 +487,14 @@ export function buildCookware3D(cw: CookwareItem): THREE.Group {
     addMesh(g, G_TORUS, grip, [0.35, 0.24, 0], [0, Math.PI / 2, 0], [0.075, 0.075, 0.1]);
   }
 
-  const contentY = cw.cookwareType === 'pan' ? 0.15 : 0.25;
+  const contentY =
+    cw.cookwareType === 'oven_tray'
+      ? 0.07
+      : cw.cookwareType === 'pan'
+        ? 0.15
+        : cw.cookwareType === 'steamer'
+          ? 0.22
+          : 0.25;
 
   if (cw.state === 'burnt') {
     addMesh(g, G_CYL, clayMat(0x141414, { roughness: 0.95 }), [0, contentY, 0], [0, 0, 0], [0.28, 0.06, 0.28]);

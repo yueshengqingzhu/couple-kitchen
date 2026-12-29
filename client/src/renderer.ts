@@ -143,6 +143,8 @@ export class KitchenRenderer {
         this.stage.triggerCustomerCelebrate();
       } else if (ev.type === 'bridge_drop' && ev.seat !== undefined) {
         this.chefs[ev.seat].triggerBumpDizzy();
+      } else if (ev.type === 'portal_warp' && ev.seat !== undefined) {
+        this.chefs[ev.seat].triggerTeleportPop();
       }
     }
     this.fx.ingestEvents(events);
@@ -167,7 +169,7 @@ export class KitchenRenderer {
     const activeSeat: 0 | 1 = snapshot.soloMode ? snapshot.activeSoloChef : localSeat;
     const hasFire = snapshot.tiles.some((t) => t.onFire);
     const activeCooking = snapshot.tiles.some(
-      (t) => t.type === 'stove' && t.item?.kind === 'cookware' && t.item.state === 'cooking'
+      (t) => (t.type === 'stove' || t.type === 'oven') && t.item?.kind === 'cookware' && t.item.state === 'cooking'
     );
 
     // Dynamic stove/fire warm ambient flicker light

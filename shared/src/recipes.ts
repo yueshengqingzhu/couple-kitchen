@@ -32,6 +32,8 @@ export const INGREDIENT_META: Record<IngredientType, IngredientMeta> = {
   beef: { label: '肥牛', choppable: false, directPlate: false, panCookable: false, potCookable: true },
   mushroom: { label: '香菇', choppable: true, directPlate: false, panCookable: false, potCookable: true },
   shrimp: { label: '虾滑', choppable: false, directPlate: false, panCookable: false, potCookable: true },
+  dough: { label: '面团', choppable: false, directPlate: false, panCookable: false, potCookable: false },
+  cheese: { label: '芝士', choppable: true, directPlate: false, panCookable: false, potCookable: false },
 };
 
 export interface CookwareRecipe {
@@ -48,6 +50,10 @@ export const COOKWARE_RECIPES: CookwareRecipe[] = [
   { cookwareType: 'pot', result: 'tomato_beef_hotpot', ingredients: ['tomato_chopped', 'beef'] },
   { cookwareType: 'pot', result: 'mushroom_shrimp_hotpot', ingredients: ['mushroom_chopped', 'shrimp'] },
   { cookwareType: 'pot', result: 'deluxe_hotpot', ingredients: ['tomato_chopped', 'beef', 'shrimp'] },
+  { cookwareType: 'oven_tray', result: 'margherita_pizza', ingredients: ['dough', 'tomato_chopped', 'cheese_chopped'] },
+  { cookwareType: 'oven_tray', result: 'beef_pizza', ingredients: ['dough', 'cheese_chopped', 'beef'] },
+  { cookwareType: 'steamer', result: 'xiaolongbao', ingredients: ['dough', 'patty_chopped'] },
+  { cookwareType: 'steamer', result: 'shrimp_dumpling', ingredients: ['dough', 'shrimp'] },
 ];
 
 export interface DishRecipe {
@@ -140,6 +146,38 @@ export const DISH_RECIPES: Record<DishId, DishRecipe> = {
     rawIngredients: ['tomato', 'beef', 'shrimp'],
     levelTags: [4],
   },
+  margherita_pizza: {
+    id: 'margherita_pizza',
+    name: '玛格丽特披萨',
+    baseScore: 90,
+    requiredItems: ['margherita_pizza'],
+    rawIngredients: ['dough', 'tomato', 'cheese'],
+    levelTags: [6, 7],
+  },
+  beef_pizza: {
+    id: 'beef_pizza',
+    name: '肥牛芝士披萨',
+    baseScore: 95,
+    requiredItems: ['beef_pizza'],
+    rawIngredients: ['dough', 'cheese', 'beef'],
+    levelTags: [6],
+  },
+  xiaolongbao: {
+    id: 'xiaolongbao',
+    name: '鲜肉小笼包',
+    baseScore: 70,
+    requiredItems: ['xiaolongbao'],
+    rawIngredients: ['dough', 'patty'],
+    levelTags: [6, 7],
+  },
+  shrimp_dumpling: {
+    id: 'shrimp_dumpling',
+    name: '翡翠虾饺',
+    baseScore: 75,
+    requiredItems: ['shrimp_dumpling'],
+    rawIngredients: ['dough', 'shrimp'],
+    levelTags: [7],
+  },
 };
 
 export const EMOTE_DEFS: Record<EmoteId, { id: EmoteId; text: string; icon: string }> = {
@@ -175,12 +213,14 @@ export function ingredientToCookableToken(ing: IngredientItem): CookableToken | 
     if (ing.ingredient === 'patty') return 'patty_chopped';
     if (ing.ingredient === 'tomato') return 'tomato_chopped';
     if (ing.ingredient === 'mushroom') return 'mushroom_chopped';
+    if (ing.ingredient === 'cheese') return 'cheese_chopped';
     return null;
   }
   if (ing.ingredient === 'egg') return 'egg';
   if (ing.ingredient === 'rice') return 'rice';
   if (ing.ingredient === 'beef') return 'beef';
   if (ing.ingredient === 'shrimp') return 'shrimp';
+  if (ing.ingredient === 'dough') return 'dough';
   return null;
 }
 

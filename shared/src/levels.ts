@@ -13,6 +13,8 @@ const CRATE_CHAR_MAP: Record<string, IngredientType> = {
   f: 'beef',
   m: 'mushroom',
   h: 'shrimp',
+  d: 'dough',
+  z: 'cheese',
 };
 
 const CONVEYOR_CHAR_MAP: Record<string, Direction> = {
@@ -36,6 +38,12 @@ function parseGrid(rows: string[]): TileDef[] {
         tiles.push({ x, y, type: 'pass_counter' });
       } else if (ch === '~') {
         tiles.push({ x, y, type: 'river' });
+      } else if (ch === 'H') {
+        tiles.push({ x, y, type: 'highway' });
+      } else if (ch === '1') {
+        tiles.push({ x, y, type: 'portal', portalPairId: 1, portalColor: 'blue' });
+      } else if (ch === '3') {
+        tiles.push({ x, y, type: 'portal', portalPairId: 2, portalColor: 'orange' });
       } else if (ch === 'P') {
         tiles.push({ x, y, type: 'pressure_plate', bridgeGroup: 1 });
       } else if (ch === 'B') {
@@ -46,6 +54,8 @@ function parseGrid(rows: string[]): TileDef[] {
         tiles.push({ x, y, type: 'chopping' });
       } else if (ch === 'S') {
         tiles.push({ x, y, type: 'stove' });
+      } else if (ch === 'V') {
+        tiles.push({ x, y, type: 'oven' });
       } else if (ch === 'W') {
         tiles.push({ x, y, type: 'sink' });
       } else if (ch === 'O') {
@@ -266,6 +276,76 @@ export const LEVELS: readonly LevelDefinition[] = [
       { x: 7, y: 6, item: makePlate('l5_plate3') },
       { x: 8, y: 6, item: makePlate('l5_plate4') },
       { x: 12, y: 7, item: makeExtinguisher('l5_ext') },
+    ],
+  },
+  {
+    id: 6,
+    name: '极速双卡车',
+    subtitle: '胡闹名场面！高速双卡车周期分合 · 烤炉披萨 + 竹笼小笼包',
+    theme: 'highway',
+    width: 14,
+    height: 8,
+    durationSec: 180,
+    starThresholds: [220, 420, 640],
+    orderPool: ['margherita_pizza', 'beef_pizza', 'xiaolongbao'],
+    spawns: [
+      { x: 3, y: 3 },
+      { x: 10, y: 3 },
+    ],
+    tiles: parseGrid([
+      '##C#C#HHV#V#S#',
+      'd.....HH.....O',
+      't.....HH.....R',
+      'z.....MM.....#',
+      'f.....MM.....W',
+      'p.....HH.....T',
+      '#.....HH.....#',
+      '######HH######',
+    ]),
+    initialItems: [
+      { x: 8, y: 0, item: makeCookware('l6_oven1', 'oven_tray') },
+      { x: 10, y: 0, item: makeCookware('l6_oven2', 'oven_tray') },
+      { x: 12, y: 0, item: makeCookware('l6_steam1', 'steamer') },
+      { x: 2, y: 7, item: makePlate('l6_plate1') },
+      { x: 3, y: 7, item: makePlate('l6_plate2') },
+      { x: 9, y: 7, item: makePlate('l6_plate3') },
+      { x: 10, y: 7, item: makePlate('l6_plate4') },
+      { x: 8, y: 7, item: makeExtinguisher('l6_ext') },
+    ],
+  },
+  {
+    id: 7,
+    name: '量子传送门厨房',
+    subtitle: '蓝橙双向空间传送门 · 人与抛出的食材都能瞬间穿越！',
+    theme: 'portal',
+    width: 14,
+    height: 8,
+    durationSec: 180,
+    starThresholds: [220, 440, 680],
+    orderPool: ['xiaolongbao', 'shrimp_dumpling', 'margherita_pizza'],
+    spawns: [
+      { x: 3, y: 3 },
+      { x: 10, y: 3 },
+    ],
+    tiles: parseGrid([
+      '##C#C###V#S#S#',
+      'd.....#......O',
+      't....1#.3....R',
+      'z.....#......#',
+      'p.....#......W',
+      'h....3#.1....T',
+      '#.....#......#',
+      '##############',
+    ]),
+    initialItems: [
+      { x: 8, y: 0, item: makeCookware('l7_oven1', 'oven_tray') },
+      { x: 10, y: 0, item: makeCookware('l7_steam1', 'steamer') },
+      { x: 12, y: 0, item: makeCookware('l7_steam2', 'steamer') },
+      { x: 8, y: 7, item: makePlate('l7_plate1') },
+      { x: 9, y: 7, item: makePlate('l7_plate2') },
+      { x: 10, y: 7, item: makePlate('l7_plate3') },
+      { x: 11, y: 7, item: makePlate('l7_plate4') },
+      { x: 7, y: 7, item: makeExtinguisher('l7_ext') },
     ],
   },
 ];

@@ -291,4 +291,80 @@ describe('KitchenSimulation throwing, floor items, conveyors, emotes, solo & tit
     const toggledTile = sim.getSnapshot().tiles.find((t) => t.x === timedBridge!.x && t.y === timedBridge!.y)!;
     expect(toggledTile.bridgeOpen).toBe(!initialOpen);
   });
+
+  it('bakes margherita_pizza in oven_tray on oven tile and steams xiaolongbao in steamer on Level 6', () => {
+    const sim = new KitchenSimulation(getLevelById(6)!, [PLAYERS[0], PLAYERS[1]], { rngSeed: 1 });
+    // Oven with oven_tray is at (8, 0). Stand at (8.5, 1.4) facing up.
+    sim.debugSetChefPosition(1, 8.5, 1.4, 0, -1);
+
+    for (const ing of [
+      { kind: 'ingredient' as const, id: 'd1', ingredient: 'dough' as const, state: 'raw' as const },
+      { kind: 'ingredient' as const, id: 't1', ingredient: 'tomato' as const, state: 'chopped' as const },
+      { kind: 'ingredient' as const, id: 'z1', ingredient: 'cheese' as const, state: 'chopped' as const },
+    ]) {
+      sim.debugSetChefHolding(1, ing);
+      sim.setPlayerInput(1, { ...IDLE, interactPressed: true });
+      sim.step(1 / 30);
+    }
+    sim.setPlayerInput(1, IDLE);
+
+    const bakeEvents = stepSeconds(sim, 10.5);
+    expect(bakeEvents.some((e) => e.type === 'cook_done')).toBe(true);
+    const ovenTile = sim.getSnapshot().tiles.find((t) => t.x === 8 && t.y === 0)!;
+    expect(ovenTile.item?.kind === 'cookware' && ovenTile.item.state).toBe('cooked');
+
+    // Plate the baked pizza!
+    sim.debugSetChefHolding(1, { kind: 'plate', id: 'pl_piz', dirty: false, contents: [] });
+    sim.setPlayerInput(1, { ...IDLE, interactPressed: true });
+    sim.step(1 / 30);
+    const heldPlate = sim.getSnapshot().chefs[1].holding;
+    expect(heldPlate?.kind === 'plate' && heldPlate.contents).toEqual(['margherita_pizza']);
+
+    // Also test bamboo steamer on stove (12, 0) for xiaolongbao!
+    sim.debugSetChefPosition(1, 12.5, 1.4, 0, -1);
+    sim.debugSetChefHolding(1, { kind: 'ingredient', id: 'd2', ingredient: 'dough', state: 'raw' });
+    sim.setPlayerInput(1, { ...IDLE, interactPressed: true });
+    sim.step(1 / 30);
+    sim.debugSetChefHolding(1, { kind: 'ingredient', id: 'p2', ingredient: 'patty', state: 'chopped' });
+    sim.setPlayerInput(1, { ...IDLE, interactPressed: true });
+    sim.step(1 / 30);
+    sim.setPlayerInput(1, IDLE);
+
+    const steamEvents = stepSeconds(sim, 8.0);
+    expect(steamEvents.some((e) => e.type === 'cook_done')).toBe(true);
+    const stoveTile = sim.getSnapshot().tiles.find((t) => t.x === 12 && t.y === 0)!;
+    expect(stoveTile.item?.kind === 'cookware' && stoveTile.item.state).toBe('cooked');
+  });
+
+  it('emits truck_horn warning before Level 6 highway trucks split', () => {
+    const sim = new KitchenSimulation(getLevelById(6)!, [PLAYERS[0], PLAYERS[1]], { rngSeed: 1 });
+    const events = stepSeconds(sim, 14.0);
+    expect(events.some((e) => e.type === 'truck_horn')).toBe(true);
+  });
+
+  it('teleports both chefs and thrown ingredients across paired portals on Level 7 without infinite loop', () => {
+    const sim = new KitchenSimulation(getLevelById(7)!, [PLAYERS[0], PLAYERS[1]], { rngSeed: 1 });
+    // Blue portal pair 1: (5, 2) <-> (8, 5)
+    sim.debugSetChefPosition(0, 5.5, 2.5, 1, 0);
+    sim.debugSetChefHolding(0, { kind: 'ingredient', id: 'd_warp', ingredient: 'dough', state: 'raw' });
+    const ev1 = sim.step(1 / 30);
+    expect(ev1.some((e) => e.type === 'portal_warp')).toBe(true);
+    const c0 = sim.getSnapshot().chefs[0];
+    expect(Math.floor(c0.x)).toBe(8);
+    expect(Math.floor(c0.y)).toBe(5);
+    expect(c0.holding?.kind).toBe('ingredient');
+
+    // Next tick should NOT immediately bounce back due to cooldown!
+    sim.step(1 / 30);
+    expect(Math.floor(sim.getSnapshot().chefs[0].x)).toBe(8);
+
+    // Throw an ingredient from (4.2, 2.5) right into Blue portal (5, 2) -> warps out near (8.5, 5.5)!
+    sim.debugSetChefPosition(1, 4.2, 2.5, 1, 0);
+    sim.debugSetChefHolding(1, { kind: 'ingredient', id: 'th_warp', ingredient: 'tomato', state: 'raw' });
+    sim.setPlayerInput(1, { ...IDLE, dashThrowPressed: true });
+    sim.step(1 / 30);
+    sim.setPlayerInput(1, IDLE);
+    const throwEv = stepSeconds(sim, 0.35);
+    expect(throwEv.some((e) => e.type === 'portal_warp')).toBe(true);
+  });
 });

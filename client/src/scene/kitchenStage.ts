@@ -19,6 +19,7 @@ import {
   createCrateLabelTexture,
   createCrateTexture,
   createFloorTexture,
+  createHighwayTexture,
   createNeonSignTexture,
   createRunnerRugTexture,
   createServingStripeTexture,
@@ -107,9 +108,13 @@ export class KitchenStage3D {
   private customerHappyTimer = 0;
   private conveyorTextures: THREE.CanvasTexture[] = [];
   private waterTexture: THREE.CanvasTexture | null = null;
+  private highwayTexture: THREE.CanvasTexture | null = null;
   private servingTexture: THREE.CanvasTexture | null = null;
   private lanterns: THREE.Object3D[] = [];
   private lilypads: THREE.Object3D[] = [];
+  private highwayProps: THREE.Object3D[] = [];
+  private truckWheels: THREE.Object3D[] = [];
+  private portalRings: Array<{ outer: THREE.Object3D; inner: THREE.Object3D; phase: number }> = [];
   private targetFrame: THREE.Group;
   private floorItemMeshes = new Map<string, { sig: string; group: THREE.Group }>();
   private thrownItemMeshes = new Map<string, { sig: string; group: THREE.Group }>();
@@ -158,14 +163,18 @@ export class KitchenStage3D {
     this.builtWithKayKit = kayKitAssets.ready;
     const pal = THEME_PALETTES[level.theme];
 
-    // Warm textured outer diorama hardwood floorboards / riverbank grass
-    const surroundTex = createWoodPlankTexture(pal.surroundA, pal.surroundB);
-    surroundTex.repeat.set(9, 7);
+    // Warm textured outer diorama hardwood floorboards / riverbank grass / speeding highway asphalt!
+    this.highwayTexture = level.theme === 'highway' ? createHighwayTexture() : null;
+    if (this.highwayTexture) {
+      this.highwayTexture.repeat.set(6, 5);
+    }
+    const surroundTex = this.highwayTexture ?? createWoodPlankTexture(pal.surroundA, pal.surroundB);
+    if (!this.highwayTexture) surroundTex.repeat.set(9, 7);
     const ground = new THREE.Mesh(
       new THREE.PlaneGeometry(58, 42),
       new THREE.MeshStandardMaterial({
         map: surroundTex,
-        roughness: 0.84,
+        roughness: level.theme === 'highway' ? 0.72 : 0.84,
         metalness: 0.03,
         envMapIntensity: 0.35,
       })
@@ -175,30 +184,113 @@ export class KitchenStage3D {
     ground.receiveShadow = true;
     this.root.add(ground);
 
-    // Chunky dark-wood kitchen platform plinth (top below y=0 so floorPlane never z-fights!)
-    const plinth = new THREE.Mesh(
-      new RoundedBoxGeometry(level.width + 0.65, 0.34, level.height + 0.65, 3, 0.08),
-      clayMat(pal.trim, { roughness: 0.65 })
-    );
-    plinth.position.set(level.width / 2, -0.19, level.height / 2);
-    plinth.receiveShadow = true;
-    plinth.castShadow = true;
-    this.root.add(plinth);
+    if (level.theme === 'highway') {
+      // Twin speeding 3D Food Truck chassis (Red Left Truck & Blue Right Truck) with spinning tires & headlights!
+      const buildTruckChassis = (xStart: number, width: number, bodyCol: number, wheelSideX: number) => {
+        const cx = xStart + width / 2;
+        const truckBed = new THREE.Mesh(
+          new RoundedBoxGeometry(width + 0.38, 0.34, level.height + 0.55, 3, 0.08),
+          clayMat(bodyCol, { roughness: 0.45 })
+        );
+        truckBed.position.set(cx, -0.19, level.height / 2);
+        truckBed.castShadow = true;
+        truckBed.receiveShadow = true;
+        this.root.add(truckBed);
 
-    // Rich warm ceramic checkered kitchen floor (saturated so white plates & food pop!)
-    const floorTex = createFloorTexture(pal.floorA, pal.floorB);
-    floorTex.repeat.set(level.width / 2, level.height / 2);
-    const floorMat = new THREE.MeshStandardMaterial({
-      map: floorTex,
-      roughness: 0.55,
-      metalness: 0.04,
-      envMapIntensity: 0.38,
-    });
-    const floorPlane = new THREE.Mesh(new THREE.PlaneGeometry(level.width, level.height), floorMat);
-    floorPlane.rotation.x = -Math.PI / 2;
-    floorPlane.position.set(level.width / 2, 0.005, level.height / 2);
-    floorPlane.receiveShadow = true;
-    this.root.add(floorPlane);
+        // Chrome bumper + bright glowing yellow headlights at the front!
+        const bumper = new THREE.Mesh(
+          new RoundedBoxGeometry(width + 0.2, 0.14, 0.16, 2, 0.03),
+          metalMat(0xdbe2ea, 0.2, 0.88)
+        );
+        bumper.position.set(cx, -0.14, -0.45);
+        this.root.add(bumper);
+        const lampMat = clayMat(0xffe066, { emissive: 0xffd166, emissiveIntensity: 1.8, roughness: 0.2 });
+        for (const ox of [-width * 0.34, width * 0.34]) {
+          const hl = new THREE.Mesh(G_SPHERE, lampMat);
+          hl.scale.set(0.18, 0.12, 0.1);
+          hl.position.set(cx + ox, -0.12, -0.52);
+          this.root.add(hl);
+        }
+
+        // Spinning rubber tires with silver rims on the outer truck shoulder
+        const tireMat = clayMat(0x1b1d24, { roughness: 0.82 });
+        const rimMat = metalMat(0xcbd5e1, 0.22, 0.85);
+        for (const wz of [1.4, 4.0, 6.6]) {
+          const wheel = new THREE.Group();
+          wheel.position.set(wheelSideX, -0.18, wz);
+          const tire = new THREE.Mesh(G_CYL, tireMat);
+          tire.rotation.z = Math.PI / 2;
+          tire.scale.set(0.36, 0.24, 0.36);
+          tire.castShadow = true;
+          const hub = new THREE.Mesh(G_BOX, rimMat);
+          hub.scale.set(0.28, 0.22, 0.08);
+          wheel.add(tire, hub);
+          this.root.add(wheel);
+          this.truckWheels.push(wheel);
+        }
+      };
+      buildTruckChassis(0, 6, 0xd62828, -0.26);
+      buildTruckChassis(8, 6, 0x2a6f97, 14.26);
+
+      // Separate floor planes for Left Truck (cols 0..5) and Right Truck (cols 8..13) leaving open speeding road in middle!
+      const floorTex = createFloorTexture(pal.floorA, pal.floorB);
+      floorTex.repeat.set(3, level.height / 2);
+      const floorMat = new THREE.MeshStandardMaterial({
+        map: floorTex,
+        roughness: 0.52,
+        metalness: 0.06,
+        envMapIntensity: 0.4,
+      });
+      for (const fx of [3, 11]) {
+        const fp = new THREE.Mesh(new THREE.PlaneGeometry(6, level.height), floorMat);
+        fp.rotation.x = -Math.PI / 2;
+        fp.position.set(fx, 0.005, level.height / 2);
+        fp.receiveShadow = true;
+        this.root.add(fp);
+      }
+
+      // Rushing roadside trees & highway streetlamps scrolling past on both shoulders!
+      for (let i = 0; i < 8; i++) {
+        const side = i % 2 === 0 ? -3.4 : level.width + 3.4;
+        const prop = new THREE.Group();
+        prop.position.set(side, -0.22, -8 + i * 3.2);
+        const trunk = new THREE.Mesh(G_CYL, clayMat(0x6d4727, { roughness: 0.72 }));
+        trunk.scale.set(0.18, 0.9, 0.18);
+        trunk.position.y = 0.45;
+        const foliage = new THREE.Mesh(G_CONE, clayMat(0x2d6a4f, { roughness: 0.55 }));
+        foliage.scale.set(0.72, 1.65, 0.72);
+        foliage.position.y = 1.45;
+        foliage.castShadow = true;
+        prop.add(trunk, foliage);
+        this.root.add(prop);
+        this.highwayProps.push(prop);
+      }
+    } else {
+      // Chunky dark-wood kitchen platform plinth (top below y=0 so floorPlane never z-fights!)
+      const plinth = new THREE.Mesh(
+        new RoundedBoxGeometry(level.width + 0.65, 0.34, level.height + 0.65, 3, 0.08),
+        clayMat(pal.trim, { roughness: 0.65 })
+      );
+      plinth.position.set(level.width / 2, -0.19, level.height / 2);
+      plinth.receiveShadow = true;
+      plinth.castShadow = true;
+      this.root.add(plinth);
+
+      // Rich warm ceramic checkered kitchen floor (saturated so white plates & food pop!)
+      const floorTex = createFloorTexture(pal.floorA, pal.floorB);
+      floorTex.repeat.set(level.width / 2, level.height / 2);
+      const floorMat = new THREE.MeshStandardMaterial({
+        map: floorTex,
+        roughness: 0.55,
+        metalness: 0.04,
+        envMapIntensity: 0.38,
+      });
+      const floorPlane = new THREE.Mesh(new THREE.PlaneGeometry(level.width, level.height), floorMat);
+      floorPlane.rotation.x = -Math.PI / 2;
+      floorPlane.position.set(level.width / 2, 0.005, level.height / 2);
+      floorPlane.receiveShadow = true;
+      this.root.add(floorPlane);
+    }
 
     // Shared rich painted Shaker cabinets + warm honey butcher-block countertops!
     const cabinetMat = new THREE.MeshStandardMaterial({
@@ -277,9 +369,13 @@ export class KitchenStage3D {
     this.customerGroup = null;
     this.conveyorTextures = [];
     this.waterTexture = null;
+    this.highwayTexture = null;
     this.servingTexture = null;
     this.lanterns = [];
     this.lilypads = [];
+    this.highwayProps = [];
+    this.truckWheels = [];
+    this.portalRings = [];
     this.floorItemMeshes.clear();
     this.thrownItemMeshes.clear();
   }
@@ -432,7 +528,39 @@ export class KitchenStage3D {
     const cx = tile.x + 0.5;
     const cz = tile.y + 0.5;
 
-    if (tile.type === 'floor') return;
+    if (tile.type === 'floor' || tile.type === 'highway') return;
+
+    // Glowing swirling 3D Quantum Portal pads (Blue & Orange paired teleporters!)
+    if (tile.type === 'portal') {
+      const isBlue = tile.portalColor !== 'orange';
+      const colHex = isBlue ? 0x00d9ff : 0xff7b00;
+      const coreHex = isBlue ? 0x90e0ef : 0xffd166;
+
+      const base = new THREE.Mesh(G_CYL, metalMat(0x2b2d42, 0.35, 0.8));
+      base.scale.set(0.46, 0.05, 0.46);
+      base.position.set(cx, 0.025, cz);
+      this.root.add(base);
+
+      const outer = new THREE.Mesh(
+        G_TORUS,
+        clayMat(colHex, { emissive: colHex, emissiveIntensity: 1.5, roughness: 0.2 })
+      );
+      outer.rotation.x = Math.PI / 2;
+      outer.scale.set(0.39, 0.39, 0.14);
+      outer.position.set(cx, 0.075, cz);
+      this.root.add(outer);
+
+      const inner = new THREE.Mesh(
+        G_CYL,
+        clayMat(coreHex, { emissive: colHex, emissiveIntensity: 1.2, transparent: true, opacity: 0.86, roughness: 0.15 })
+      );
+      inner.scale.set(0.32, 0.025, 0.32);
+      inner.position.set(cx, 0.06, cz);
+      this.root.add(inner);
+
+      this.portalRings.push({ outer, inner, phase: tile.x * 0.7 + tile.y });
+      return;
+    }
 
     // Pressure Plate floor switch (glowing red -> green when stepped on!)
     if (tile.type === 'pressure_plate') {
@@ -458,23 +586,25 @@ export class KitchenStage3D {
       return;
     }
 
-    // Retractable wooden drawbridge over the river!
+    // Retractable wooden drawbridge (river) or industrial steel dock ramp (highway)!
     if (tile.type === 'bridge') {
-      // River water underneath
-      const waterMat = new THREE.MeshStandardMaterial({
-        map: this.waterTexture!,
-        roughness: 0.14,
-        metalness: 0.18,
-        transparent: true,
-        opacity: 0.92,
-      });
-      const water = new THREE.Mesh(G_BOX, waterMat);
-      water.scale.set(1.04, 0.16, 1.04);
-      water.position.set(cx, -0.04, cz);
-      this.root.add(water);
+      const isHighway = level.theme === 'highway';
+      if (!isHighway) {
+        const waterMat = new THREE.MeshStandardMaterial({
+          map: this.waterTexture!,
+          roughness: 0.14,
+          metalness: 0.18,
+          transparent: true,
+          opacity: 0.92,
+        });
+        const water = new THREE.Mesh(G_BOX, waterMat);
+        water.scale.set(1.04, 0.16, 1.04);
+        water.position.set(cx, -0.04, cz);
+        this.root.add(water);
+      }
 
-      // Visible wooden river pilings so players spot the bridge slot even when retracted!
-      const pilingMat = clayMat(0x5c3419, { roughness: 0.72 });
+      // Visible corner pilings / steel bumpers so players spot the bridge slot even when retracted!
+      const pilingMat = isHighway ? metalMat(0x495057, 0.35, 0.8) : clayMat(0x5c3419, { roughness: 0.72 });
       for (const [px, pz] of [
         [-0.42, -0.42],
         [0.42, -0.42],
@@ -491,13 +621,14 @@ export class KitchenStage3D {
       const bridgeGrp = new THREE.Group();
       bridgeGrp.position.set(cx, -0.26, cz);
       const deckMat = new THREE.MeshStandardMaterial({
-        color: 0xe3a857,
+        color: isHighway ? 0x6c757d : 0xe3a857,
         emissive: 0x000000,
         emissiveIntensity: 0,
-        roughness: 0.48,
+        roughness: isHighway ? 0.42 : 0.48,
+        metalness: isHighway ? 0.55 : 0.05,
       });
 
-      // 4 sculpted horizontal timber planks with visible gaps
+      // 4 sculpted planks / diamond-plate steel ramp panels
       for (const px of [-0.35, -0.115, 0.115, 0.35]) {
         const plank = new THREE.Mesh(new RoundedBoxGeometry(0.2, 0.13, 0.92, 2, 0.025), deckMat);
         plank.position.set(px, 0, 0);
@@ -507,7 +638,7 @@ export class KitchenStage3D {
       }
 
       // Cross-beams & side rails with glowing status lamps
-      const railMat = clayMat(0x6c3d1e, { roughness: 0.62 });
+      const railMat = isHighway ? clayMat(0xffbe0b, { roughness: 0.45 }) : clayMat(0x6c3d1e, { roughness: 0.62 });
       const lampMat = new THREE.MeshStandardMaterial({
         color: 0x2ec4b6,
         emissive: 0x2ec4b6,
@@ -618,12 +749,15 @@ export class KitchenStage3D {
       (tile.type === 'counter' ||
         tile.type === 'chopping' ||
         tile.type === 'stove' ||
+        tile.type === 'oven' ||
         tile.type === 'sink');
 
     if (useKayKitFurniture) {
       let modelName: KayKitModelName = 'kitchencounter_straight_A';
       if (tile.type === 'stove') {
         modelName = 'stove_single';
+      } else if (tile.type === 'oven') {
+        modelName = 'oven';
       } else if (tile.type === 'sink') {
         modelName = 'kitchencounter_sink';
       } else if (tile.type === 'counter') {
@@ -637,8 +771,9 @@ export class KitchenStage3D {
       }
       const kk = kayKitAssets.clone(modelName);
       if (kk) {
-        // KayKit counters span [-1, +1] (2 units wide) and height 1.0 -> scale (0.5, 0.9, 0.5) fits 1x1 tile at y=0.90!
-        kk.scale.set(0.5, 0.9, 0.5);
+        // KayKit counters/stoves span height 1.0 -> y-scale 0.90; KayKit oven is double-height (2.0) -> y-scale 0.45!
+        const yScale = tile.type === 'oven' ? 0.45 : 0.9;
+        kk.scale.set(0.5, yScale, 0.5);
         kk.rotation.y = inwardYaw;
         group.add(kk);
       }
@@ -794,8 +929,8 @@ export class KitchenStage3D {
         tray.scale.set(0.9, 0.48, 0.9);
         tray.position.y = 0.92;
         group.add(tray);
-      } else if (tile.type === 'stove') {
-        // Real KayKit Extractor Hood above back-row stoves!
+      } else if (tile.type === 'stove' || tile.type === 'oven') {
+        // Real KayKit Extractor Hood above back-row stoves & ovens!
         if (tile.y === 0) {
           const kkHood = kayKitAssets.clone('extractorhood');
           if (kkHood) {
@@ -813,19 +948,32 @@ export class KitchenStage3D {
           }
         }
 
-        burnerFlames = new THREE.Group();
-        burnerFlames.position.y = 0.93;
-        const flameMat = clayMat(0xff7b00, { emissive: 0xff5400, emissiveIntensity: 1.8, roughness: 0.2 });
-        const innerMat = clayMat(0x4cc9f0, { emissive: 0x00b4d8, emissiveIntensity: 1.6, roughness: 0.2 });
-        for (let i = 0; i < 6; i++) {
-          const a = (i / 6) * Math.PI * 2;
-          const petal = new THREE.Mesh(G_CONE, i % 2 === 0 ? flameMat : innerMat);
-          petal.scale.set(0.055, 0.13, 0.055);
-          petal.position.set(Math.cos(a) * 0.22, 0.03, Math.sin(a) * 0.22);
-          burnerFlames.add(petal);
+        if (tile.type === 'oven') {
+          // Glowing front oven baking window + warm orange brick-oven interior light!
+          burnerFlames = new THREE.Group();
+          const glassGlow = new THREE.Mesh(
+            new RoundedBoxGeometry(0.66, 0.36, 0.06, 2, 0.02),
+            clayMat(0xff9f1c, { emissive: 0xff5400, emissiveIntensity: 1.9, roughness: 0.2 })
+          );
+          glassGlow.position.set(0, 0.48, 0.49);
+          burnerFlames.add(glassGlow);
+          burnerFlames.visible = false;
+          group.add(burnerFlames);
+        } else {
+          burnerFlames = new THREE.Group();
+          burnerFlames.position.y = 0.93;
+          const flameMat = clayMat(0xff7b00, { emissive: 0xff5400, emissiveIntensity: 1.8, roughness: 0.2 });
+          const innerMat = clayMat(0x4cc9f0, { emissive: 0x00b4d8, emissiveIntensity: 1.6, roughness: 0.2 });
+          for (let i = 0; i < 6; i++) {
+            const a = (i / 6) * Math.PI * 2;
+            const petal = new THREE.Mesh(G_CONE, i % 2 === 0 ? flameMat : innerMat);
+            petal.scale.set(0.055, 0.13, 0.055);
+            petal.position.set(Math.cos(a) * 0.22, 0.03, Math.sin(a) * 0.22);
+            burnerFlames.add(petal);
+          }
+          burnerFlames.visible = false;
+          group.add(burnerFlames);
         }
-        burnerFlames.visible = false;
-        group.add(burnerFlames);
 
         if (!useKayKitFurniture) {
           for (const [idx, kx] of [-0.26, 0, 0.26].entries()) {
@@ -1187,6 +1335,25 @@ export class KitchenStage3D {
       this.lilypads[i].rotation.y = Math.sin(nowSec * 0.8 + i) * 0.25;
     }
 
+    // Speeding Highway asphalt scrolling + spinning truck tires + rushing roadside trees!
+    if (this.highwayTexture) {
+      this.highwayTexture.offset.y = (this.highwayTexture.offset.y - dt * 2.6) % 1;
+    }
+    for (const wheel of this.truckWheels) {
+      wheel.rotation.x -= dt * 14;
+    }
+    for (const prop of this.highwayProps) {
+      prop.position.z += dt * 14;
+      if (prop.position.z > 16) prop.position.z -= 26;
+    }
+
+    // Swirling 3D Quantum Portal animation!
+    for (const pr of this.portalRings) {
+      pr.outer.rotation.z = nowSec * 2.8 + pr.phase;
+      const pulse = 0.92 + Math.sin(nowSec * 6 + pr.phase) * 0.1;
+      pr.inner.scale.set(0.32 * pulse, 0.025, 0.32 * pulse);
+    }
+
     // Animate 3D seated customer (claps/jumps happily on delivery, taps impatiently when order < 25%!)
     if (this.customerGroup) {
       const anyUrgent = snapshot.orders.some((o) => o.timeRemaining / o.maxTime <= 0.25);
@@ -1275,9 +1442,11 @@ export class KitchenStage3D {
           tile.item?.kind === 'cookware' && (tile.item.state === 'cooking' || tile.item.state === 'cooked');
         slot.burnerFlames.visible = activeCook;
         if (activeCook) {
-          slot.burnerFlames.rotation.y = nowSec * 4.5;
-          const flick = 0.88 + Math.sin(nowSec * 28 + tile.x) * 0.18;
-          slot.burnerFlames.scale.set(1, flick, 1);
+          if (tile.type !== 'oven') {
+            slot.burnerFlames.rotation.y = nowSec * 4.5;
+            const flick = 0.88 + Math.sin(nowSec * 28 + tile.x) * 0.18;
+            slot.burnerFlames.scale.set(1, flick, 1);
+          }
           if (slot.itemMesh) {
             const jitter = tile.item?.kind === 'cookware' && tile.item.burnTimer > 2 ? 0.028 : 0.008;
             slot.itemMesh.position.x = Math.sin(nowSec * 36 + tile.x) * jitter;
@@ -1317,7 +1486,7 @@ export class KitchenStage3D {
       if (tile.item?.kind === 'cookware' && tile.item.state === 'cooked') {
         const ready = resolveCookwareResult(tile.item) !== null;
         if (!ready) wantBadge = 'add';
-        else if (tile.type === 'stove' && tile.item.burnTimer > 2.0) wantBadge = 'warn';
+        else if ((tile.type === 'stove' || tile.type === 'oven') && tile.item.burnTimer > 2.0) wantBadge = 'warn';
         else wantBadge = 'ok';
       }
 
