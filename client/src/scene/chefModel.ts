@@ -78,6 +78,7 @@ export class ChefRig3D {
   private currentAngle = 0;
   private popImpulse = 0;
   private dizzyTimer = 0;
+  private celebrateTimer = 0;
   private walkPhase = 0;
   private blinkTimer = 2.5;
 
@@ -149,12 +150,17 @@ export class ChefRig3D {
       this.torsoGroup.add(btn);
     }
 
-    // Neckerchief collar
+    // Neckerchief collar + cute little front knot & tie tails
     this.neckScarf = new THREE.Mesh(G_TORUS, clayMat(initialColor, { roughness: 0.48 }));
     this.neckScarf.rotation.x = Math.PI / 2;
     this.neckScarf.scale.set(0.21, 0.21, 0.24);
     this.neckScarf.position.set(0, 0.23, 0);
     this.torsoGroup.add(this.neckScarf);
+
+    const knot = new THREE.Mesh(G_SPHERE, clayMat(0xfffdf8, { roughness: 0.5 }));
+    knot.scale.setScalar(0.055);
+    knot.position.set(0, 0.21, 0.22);
+    this.torsoGroup.add(knot);
 
     // Sculpted rounded arms + chubby hands
     const handMat = clayMat(0xffdec2, { roughness: 0.48 });
@@ -243,6 +249,14 @@ export class ChefRig3D {
     headMesh.castShadow = true;
     headMesh.receiveShadow = true;
     this.headGroup.add(headMesh);
+
+    // Subtle warm cartoon ink silhouette rim around head for crisp Overcooked 2 pop!
+    const inkOutline = new THREE.Mesh(
+      G_SPHERE,
+      new THREE.MeshBasicMaterial({ color: 0x3b2318, side: THREE.BackSide })
+    );
+    inkOutline.scale.set(0.392, 0.362, 0.372);
+    this.headGroup.add(inkOutline);
 
     // Cute side ears + hair tufts peeking out
     const hairMat = clayMat(0x4a2f24, { roughness: 0.72 });
@@ -483,6 +497,11 @@ export class ChefRig3D {
     this.popImpulse = 1.0;
   }
 
+  triggerCelebrate(): void {
+    this.celebrateTimer = 0.55;
+    this.popImpulse = 1.0;
+  }
+
   update(
     chef: ChefState,
     isControlled: boolean,
@@ -497,7 +516,12 @@ export class ChefRig3D {
 
     this.root.position.set(chef.x, 0, chef.y);
 
-    // Dizzy stars & fire panic sweat-drop
+    // Dizzy stars, celebration hop & fire panic sweat-drop
+    let celebrateLift = 0;
+    if (this.celebrateTimer > 0) {
+      this.celebrateTimer = Math.max(0, this.celebrateTimer - dt);
+      celebrateLift = Math.sin((this.celebrateTimer / 0.55) * Math.PI) * 0.32;
+    }
     if (this.dizzyTimer > 0) {
       this.dizzyTimer = Math.max(0, this.dizzyTimer - dt);
       this.dizzyGroup.visible = true;
@@ -629,6 +653,13 @@ export class ChefRig3D {
       const sy = baseScale * (1 + breath * 0.025 + popStretch);
       const sx = baseScale * (1 - breath * 0.015 - popStretch * 0.5);
       this.bodyPivot.scale.set(sx, sy, sx);
+    }
+
+    // Secondary playful hat wiggle + celebration hop lift!
+    this.hatGroup.rotation.z = Math.sin(this.walkPhase) * (isMoving ? 0.09 : 0.02);
+    this.hatGroup.rotation.x = isDashing ? -0.18 : 0;
+    if (celebrateLift > 0) {
+      this.bodyPivot.position.y += celebrateLift;
     }
 
     if (this.emoteSprite.visible && chef.emote) {

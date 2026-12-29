@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 import {
+  INGREDIENT_META,
   resolveCookwareResult,
   type Direction,
   type GameSnapshot,
@@ -13,9 +14,13 @@ import {
   createButcherBlockTexture,
   createCabinetPanelTexture,
   createChalkboardTexture,
+  createChoppingBoardTexture,
   createConveyorTexture,
+  createCrateLabelTexture,
   createCrateTexture,
   createFloorTexture,
+  createNeonSignTexture,
+  createRunnerRugTexture,
   createServingStripeTexture,
   createSubwayWallTexture,
   createTableclothTexture,
@@ -87,6 +92,7 @@ export class KitchenStage3D {
   private waterTexture: THREE.CanvasTexture | null = null;
   private servingTexture: THREE.CanvasTexture | null = null;
   private lanterns: THREE.Object3D[] = [];
+  private lilypads: THREE.Object3D[] = [];
   private targetFrame: THREE.Group;
   private floorItemMeshes = new Map<string, { sig: string; group: THREE.Group }>();
   private thrownItemMeshes = new Map<string, { sig: string; group: THREE.Group }>();
@@ -190,15 +196,38 @@ export class KitchenStage3D {
       roughness: 0.65,
       envMapIntensity: 0.35,
     });
+    const chopBoardMat = new THREE.MeshStandardMaterial({
+      map: createChoppingBoardTexture(),
+      roughness: 0.5,
+      envMapIntensity: 0.35,
+    });
 
     this.waterTexture = createWaterTexture();
     this.servingTexture = createServingStripeTexture();
 
     for (const tile of level.tiles) {
-      this.buildStaticTile(tile, cabinetMat, butcherTopMat, crateMat, awningMat);
+      this.buildStaticTile(tile, level, cabinetMat, butcherTopMat, crateMat, awningMat, chopBoardMat);
     }
 
-    // Build real 3D Overcooked Kitchen Back Wall (subway tiles, arched windows, chalkboard menu, hanging copper pans!)
+    // Cozy woven kitchen runner rugs on the floor in front of stoves & sink!
+    const rugMat = new THREE.MeshStandardMaterial({
+      map: createRunnerRugTexture(pal.awningA, pal.awningB),
+      roughness: 0.85,
+      transparent: true,
+    });
+    const stoveRug = new THREE.Mesh(new THREE.PlaneGeometry(3.2, 1.05), rugMat);
+    stoveRug.rotation.x = -Math.PI / 2;
+    stoveRug.position.set(9.5, 0.013, 1.5);
+    stoveRug.receiveShadow = true;
+    this.root.add(stoveRug);
+
+    const sinkRug = new THREE.Mesh(new THREE.PlaneGeometry(1.05, 2.2), rugMat);
+    sinkRug.rotation.x = -Math.PI / 2;
+    sinkRug.position.set(12.35, 0.013, 4.5);
+    sinkRug.receiveShadow = true;
+    this.root.add(sinkRug);
+
+    // Build real 3D Overcooked Kitchen Back Wall (subway tiles, arched windows, chalkboard/neon menu, hanging copper pans!)
     this.buildKitchenBackWall(level, pal);
 
     // Build lived-in themed outer diorama props!
@@ -220,6 +249,7 @@ export class KitchenStage3D {
     this.waterTexture = null;
     this.servingTexture = null;
     this.lanterns = [];
+    this.lilypads = [];
     this.floorItemMeshes.clear();
     this.thrownItemMeshes.clear();
   }
@@ -282,7 +312,7 @@ export class KitchenStage3D {
       wallGroup.add(win);
     }
 
-    // Center Hand-Drawn Chalkboard Menu ("★ 恋爱汉堡屋 ★")!
+    // Center Menu Sign: Glowing Neon for Level 5 Night Market, Hand-Drawn Chalkboard for Levels 1-4!
     const menuFrame = new THREE.Mesh(
       new RoundedBoxGeometry(2.85, 1.25, 0.12, 2, 0.03),
       clayMat(pal.trim, { roughness: 0.58 })
@@ -290,10 +320,38 @@ export class KitchenStage3D {
     menuFrame.position.set(0, 1.68, 0.14);
     const menuFace = new THREE.Mesh(
       new THREE.PlaneGeometry(2.58, 1.02),
-      new THREE.MeshBasicMaterial({ map: createChalkboardTexture(pal.signText) })
+      new THREE.MeshBasicMaterial({
+        map:
+          level.theme === 'nightmarket'
+            ? createNeonSignTexture(pal.signText)
+            : createChalkboardTexture(pal.signText),
+      })
     );
     menuFace.position.set(0, 1.68, 0.21);
     wallGroup.add(menuFrame, menuFace);
+
+    // Level 3 Sushi Japanese Noren Split Fabric Curtains along top eaves!
+    if (level.theme === 'sushi') {
+      const norenMat = clayMat(0x9b2226, { roughness: 0.72 });
+      for (let i = -5; i <= 5; i += 2) {
+        const cloth = new THREE.Mesh(new RoundedBoxGeometry(0.92, 0.52, 0.04, 2, 0.01), norenMat);
+        cloth.position.set(i * 0.95, 2.22, 0.26);
+        wallGroup.add(cloth);
+      }
+    }
+
+    // Level 4 Hotpot Spicy Chili Garlands!
+    if (level.theme === 'hotpot') {
+      for (const cx of [-6.0, 6.0]) {
+        for (let k = 0; k < 4; k++) {
+          const chili = new THREE.Mesh(G_CONE, glossyMat(0xe63946, 0.2));
+          chili.scale.set(0.055, 0.18, 0.055);
+          chili.position.set(cx, 2.0 - k * 0.22, 0.22);
+          chili.rotation.z = k % 2 === 0 ? 0.35 : -0.35;
+          wallGroup.add(chili);
+        }
+      }
+    }
 
     // Hanging Copper Skillet & Utensil Rack (between left window & chalkboard)
     const rackBar = new THREE.Mesh(G_CYL, metalMat(0x2b2d42, 0.35, 0.8));
@@ -334,10 +392,12 @@ export class KitchenStage3D {
 
   private buildStaticTile(
     tile: LevelDefinition['tiles'][number],
+    level: LevelDefinition,
     cabinetMat: THREE.Material,
     butcherTopMat: THREE.Material,
     crateMat: THREE.Material,
-    awningMat: THREE.Material
+    awningMat: THREE.Material,
+    chopBoardMat: THREE.Material
   ): void {
     const cx = tile.x + 0.5;
     const cz = tile.y + 0.5;
@@ -366,6 +426,23 @@ export class KitchenStage3D {
         log.scale.set(0.06, 1.0, 0.06);
         log.position.set(cx + side, 0.06, cz);
         this.root.add(log);
+      }
+
+      // Gently bobbing green lilypads & pink lotus blossoms on select river tiles!
+      if ((tile.y === 1 || tile.y === 4 || tile.y === 6) && level.theme === 'river') {
+        const lily = new THREE.Group();
+        lily.position.set(cx + (tile.y % 2 === 0 ? -0.1 : 0.12), 0.075, cz);
+        const pad = new THREE.Mesh(G_CYL, glossyMat(0x40916c, 0.35));
+        pad.scale.set(0.26, 0.025, 0.26);
+        lily.add(pad);
+        if (tile.y === 4) {
+          const flower = new THREE.Mesh(G_SPHERE, glossyMat(0xff9ebb, 0.28));
+          flower.scale.set(0.11, 0.07, 0.11);
+          flower.position.y = 0.05;
+          lily.add(flower);
+        }
+        this.root.add(lily);
+        this.lilypads.push(lily);
       }
       return;
     }
@@ -489,6 +566,19 @@ export class KitchenStage3D {
 
       group.add(lidPivot);
       this.crateAnims.set(`${tile.x},${tile.y}`, { lidPivot, openTimer: 0 });
+
+      // Chalkboard Chinese ingredient label plaque mounted on the front/right side of crate!
+      const labelMat = new THREE.MeshBasicMaterial({
+        map: createCrateLabelTexture(INGREDIENT_META[tile.crateIngredient].label),
+      });
+      const labelPlate = new THREE.Mesh(new THREE.PlaneGeometry(0.62, 0.31), labelMat);
+      if (tile.x === 0) {
+        labelPlate.position.set(0.495, 0.44, 0);
+        labelPlate.rotation.y = Math.PI / 2;
+      } else {
+        labelPlate.position.set(0, 0.44, 0.495);
+      }
+      group.add(labelPlate);
     } else {
       const topMat =
         tile.type === 'pass_counter'
@@ -506,17 +596,12 @@ export class KitchenStage3D {
       group.add(top);
 
       if (tile.type === 'chopping') {
-        // Creamy maple butcher board contrasting richly against the dark honey oak counter!
-        const board = new THREE.Mesh(G_BOARD_ROUND, clayMat(0xf4e1c1, { roughness: 0.52 }));
+        // Painted maple butcher block with juice groove, knife score marks & forged steel knife!
+        const board = new THREE.Mesh(G_BOARD_ROUND, chopBoardMat);
         board.position.set(0, 0.94, 0.04);
         board.castShadow = true;
         board.receiveShadow = true;
         group.add(board);
-
-        const trimGroove = new THREE.Mesh(G_BOX, clayMat(0xd4a373, { roughness: 0.6 }));
-        trimGroove.scale.set(0.7, 0.02, 0.56);
-        trimGroove.position.set(0, 0.985, 0.04);
-        group.add(trimGroove);
 
         const blade = new THREE.Mesh(G_BOX, metalMat(0xf1f5f9, 0.14, 0.92));
         blade.scale.set(0.095, 0.022, 0.38);
@@ -534,6 +619,20 @@ export class KitchenStage3D {
         tray.position.y = 0.92;
         group.add(tray);
       } else if (tile.type === 'stove') {
+        // Brushed stainless steel Range Hood (exhaust chimney) mounted above back-row stoves!
+        if (tile.y === 0) {
+          const hood = new THREE.Mesh(
+            new RoundedBoxGeometry(0.94, 0.28, 0.56, 2, 0.04),
+            metalMat(0xcbd5e1, 0.24, 0.86)
+          );
+          hood.position.set(0, 2.02, -0.22);
+          hood.castShadow = true;
+          const chimney = new THREE.Mesh(G_BOX, metalMat(0x94a3b8, 0.26, 0.85));
+          chimney.scale.set(0.36, 0.56, 0.32);
+          chimney.position.set(0, 2.38, -0.3);
+          group.add(hood, chimney);
+        }
+
         const splash = new THREE.Mesh(G_BOX, metalMat(0x9aa5b1, 0.25, 0.82));
         splash.scale.set(0.94, 0.26, 0.08);
         splash.position.set(0, 1.0, -0.44);
@@ -606,6 +705,33 @@ export class KitchenStage3D {
         knob.scale.set(0.068, 0.048, 0.058);
         knob.position.set(0, 0.54, 0.495);
         group.add(knob);
+
+        // Lived-in kitchen dish towels draped over the front lip of select bottom counters!
+        if (tile.y === level.height - 1 && (tile.x === 2 || tile.x === 9)) {
+          const towel = new THREE.Mesh(
+            new RoundedBoxGeometry(0.46, 0.34, 0.06, 2, 0.02),
+            awningMat
+          );
+          towel.position.set(0, 0.68, 0.5);
+          towel.castShadow = true;
+          group.add(towel);
+        }
+
+        // Cute tiny spice canister / basil pot tucked cleanly on non-walkable outer corners!
+        if (
+          (tile.x === 0 && tile.y === 0) ||
+          (tile.x === level.width - 1 && tile.y === 0) ||
+          (tile.x === 0 && tile.y === level.height - 1) ||
+          (tile.x === level.width - 1 && tile.y === level.height - 1)
+        ) {
+          const herbPot = new THREE.Mesh(G_CYL, clayMat(0xd96b38, { roughness: 0.65 }));
+          herbPot.scale.set(0.14, 0.2, 0.14);
+          herbPot.position.set(tile.x === 0 ? -0.22 : 0.22, 1.0, tile.y === 0 ? -0.22 : 0.22);
+          const leaf = new THREE.Mesh(G_SPHERE, glossyMat(0x52b788, 0.35));
+          leaf.scale.set(0.17, 0.14, 0.17);
+          leaf.position.set(herbPot.position.x, 1.15, herbPot.position.z);
+          group.add(herbPot, leaf);
+        }
       }
     }
 
@@ -838,6 +964,10 @@ export class KitchenStage3D {
 
     for (let i = 0; i < this.lanterns.length; i++) {
       this.lanterns[i].rotation.z = Math.sin(nowSec * 2.2 + i * 1.4) * 0.14;
+    }
+    for (let i = 0; i < this.lilypads.length; i++) {
+      this.lilypads[i].position.y = 0.075 + Math.sin(nowSec * 2.5 + i * 1.8) * 0.015;
+      this.lilypads[i].rotation.y = Math.sin(nowSec * 0.8 + i) * 0.25;
     }
 
     for (const anim of this.crateAnims.values()) {

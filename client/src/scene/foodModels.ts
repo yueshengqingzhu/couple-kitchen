@@ -201,11 +201,16 @@ function buildPlateDishVisual(contents: DishComponent[]): THREE.Group {
       for (const [sx, sz] of [[-0.09, -0.05], [0.09, -0.04], [0, 0.08], [0.04, 0.02], [-0.04, 0.06]]) {
         addMesh(g, G_SPHERE, sesame, [sx, y + 0.128, sz], [0, 0, 0], [0.024, 0.014, 0.017]);
       }
+      // Cute couple-themed heart toothpick flag on deluxe Garden Burger!
+      if (has('lettuce_chopped') && has('tomato_chopped')) {
+        addMesh(g, G_CYL, clayMat(0xe6ccb2), [0.02, y + 0.21, 0], [0, 0, -0.12], [0.012, 0.18, 0.012]);
+        addMesh(g, G_BOX, glossyMat(0xff4d6d, 0.22), [0.075, y + 0.27, 0], [0, 0, -0.08], [0.1, 0.07, 0.018]);
+      }
     }
     return g;
   }
 
-  // Artisan Maki Sushi Trio
+  // Artisan Maki Sushi Trio + pickled ginger & wasabi dollop!
   if (has('nori') || has('salmon_chopped') || has('cucumber_chopped')) {
     const offsets: Array<[number, number]> = [
       [-0.14, 0.06],
@@ -225,6 +230,11 @@ function buildPlateDishVisual(contents: DishComponent[]): THREE.Group {
       if (has('cucumber_chopped')) {
         addMesh(g, G_CYL, glossyMat(0x38b000, 0.24), [ox, 0.18, oz], [0, 0, 0], [0.052, 0.05, 0.052]);
       }
+    }
+    if (has('rice_cooked') && has('nori')) {
+      // Cute green wasabi dollop & pink pickled ginger garnish!
+      addMesh(g, G_CONE, glossyMat(0x80ed29, 0.35), [-0.2, 0.09, -0.14], [0, 0, 0], [0.045, 0.07, 0.045]);
+      addMesh(g, G_SPHERE, glossyMat(0xffb3c1, 0.3), [0.2, 0.08, -0.14], [0, 0, 0], [0.055, 0.03, 0.045]);
     }
     return g;
   }
@@ -280,6 +290,15 @@ function buildPlateDishVisual(contents: DishComponent[]): THREE.Group {
 
 export function buildPlate3D(plate: PlateItem): THREE.Group {
   const g = new THREE.Group();
+  // Crisp contact shadow beneath plate so ceramic pops on any counter!
+  const plateShadow = new THREE.Mesh(
+    new THREE.CircleGeometry(0.36, 20),
+    new THREE.MeshBasicMaterial({ color: 0x2a160c, transparent: true, opacity: 0.2 })
+  );
+  plateShadow.rotation.x = -Math.PI / 2;
+  plateShadow.position.y = 0.005;
+  g.add(plateShadow);
+
   const baseMat = plate.dirty ? clayMat(0xcbb69b, { roughness: 0.78 }) : glossyMat(0xffffff, 0.14);
   const rimMat = plate.dirty ? clayMat(0x9c8262, { roughness: 0.72 }) : glossyMat(0xe9ecef, 0.18);
 

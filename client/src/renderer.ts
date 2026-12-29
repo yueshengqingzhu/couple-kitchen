@@ -14,6 +14,8 @@ export class KitchenRenderer {
   private camera: THREE.PerspectiveCamera;
   private hemiLight: THREE.HemisphereLight;
   private sunLight: THREE.DirectionalLight;
+  private stoveLight: THREE.PointLight;
+  private servingLight: THREE.PointLight;
 
   private stage = new KitchenStage3D();
   private fx = new FxSystem3D();
@@ -73,6 +75,15 @@ export class KitchenRenderer {
     rimLight.position.set(-7, 11, -5);
     this.scene.add(rimLight);
 
+    // Warm dynamic atmospheric PointLights (serving heat lamp + stove/fire glow!)
+    this.servingLight = new THREE.PointLight(0xffcf66, 2.2, 6.5, 1.5);
+    this.servingLight.position.set(13.2, 1.85, 1.5);
+    this.scene.add(this.servingLight);
+
+    this.stoveLight = new THREE.PointLight(0xff7b29, 0.8, 8.0, 1.4);
+    this.stoveLight.position.set(9.5, 1.9, 1.0);
+    this.scene.add(this.stoveLight);
+
     this.scene.add(this.stage.root);
     this.scene.add(this.fx.root);
 
@@ -123,6 +134,8 @@ export class KitchenRenderer {
       } else if (ev.type === 'bump' && ev.seat !== undefined) {
         const victim: 0 | 1 = ev.seat === 0 ? 1 : 0;
         this.chefs[victim].triggerBumpDizzy();
+      } else if (ev.type === 'deliver_success' && ev.seat !== undefined) {
+        this.chefs[ev.seat].triggerCelebrate();
       }
     }
     this.fx.ingestEvents(events);
@@ -146,6 +159,21 @@ export class KitchenRenderer {
 
     const activeSeat: 0 | 1 = snapshot.soloMode ? snapshot.activeSoloChef : localSeat;
     const hasFire = snapshot.tiles.some((t) => t.onFire);
+    const activeCooking = snapshot.tiles.some(
+      (t) => t.type === 'stove' && t.item?.kind === 'cookware' && t.item.state === 'cooking'
+    );
+
+    // Dynamic stove/fire warm ambient flicker light
+    if (hasFire) {
+      this.stoveLight.color.setHex(0xff3b00);
+      this.stoveLight.intensity = 4.2 + Math.sin(nowSec * 26) * 1.4;
+    } else if (activeCooking) {
+      this.stoveLight.color.setHex(0xff922b);
+      this.stoveLight.intensity = 2.0 + Math.sin(nowSec * 12) * 0.4;
+    } else {
+      this.stoveLight.color.setHex(0xffcf87);
+      this.stoveLight.intensity = 0.85;
+    }
 
     this.stage.syncState(snapshot, activeSeat, dt, nowSec);
     this.chefs[0].update(snapshot.chefs[0], activeSeat === 0, snapshot.soloMode, hasFire, dt, nowSec);

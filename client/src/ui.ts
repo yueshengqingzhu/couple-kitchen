@@ -438,7 +438,17 @@ export class UIController {
       sub.className = 'level-sub';
       sub.textContent = lvl.subtitle;
 
-      card.append(top, sub);
+      const dishesRow = document.createElement('div');
+      dishesRow.className = 'level-dishes';
+      for (const dishId of lvl.orderPool) {
+        const wrap = document.createElement('span');
+        wrap.className = 'level-dish-mini';
+        wrap.title = DISH_RECIPES[dishId].name;
+        wrap.innerHTML = DISH_SVGS[dishId];
+        dishesRow.appendChild(wrap);
+      }
+
+      card.append(top, sub, dishesRow);
       card.addEventListener('click', () => {
         if (isHost) this.handlers.onSelectLevel(lvl.id);
         else this.showToast('由房主切换关卡哦');

@@ -616,3 +616,133 @@ export function createTextBadgeTexture(
   tex.colorSpace = THREE.SRGBColorSpace;
   return tex;
 }
+
+export function createCrateLabelTexture(label: string): THREE.CanvasTexture {
+  const canvas = document.createElement('canvas');
+  canvas.width = 256;
+  canvas.height = 128;
+  const ctx = canvas.getContext('2d')!;
+  ctx.fillStyle = '#232f29';
+  ctx.fillRect(0, 0, 256, 128);
+  ctx.strokeStyle = '#e9c46a';
+  ctx.lineWidth = 8;
+  ctx.strokeRect(8, 8, 240, 112);
+  ctx.fillStyle = '#fff8e7';
+  ctx.font = '900 54px "PingFang SC", "Microsoft YaHei", sans-serif';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText(label, 128, 66);
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
+export function createChoppingBoardTexture(): THREE.CanvasTexture {
+  const canvas = document.createElement('canvas');
+  canvas.width = 256;
+  canvas.height = 256;
+  const ctx = canvas.getContext('2d')!;
+  ctx.fillStyle = '#f2dcb8';
+  ctx.fillRect(0, 0, 256, 256);
+
+  ctx.strokeStyle = 'rgba(148, 98, 52, 0.14)';
+  ctx.lineWidth = 3;
+  for (let y = 16; y < 256; y += 20) {
+    ctx.beginPath();
+    ctx.moveTo(0, y);
+    ctx.quadraticCurveTo(128, y + (y % 40 ? 5 : -5), 256, y);
+    ctx.stroke();
+  }
+
+  ctx.strokeStyle = 'rgba(130, 82, 42, 0.42)';
+  ctx.lineWidth = 7;
+  ctx.beginPath();
+  ctx.roundRect(18, 18, 220, 220, 16);
+  ctx.stroke();
+
+  // Authentic faint knife-cut score marks!
+  ctx.strokeStyle = 'rgba(120, 74, 34, 0.25)';
+  ctx.lineWidth = 2;
+  for (const [x1, y1, x2, y2] of [
+    [68, 95, 165, 125],
+    [82, 138, 185, 118],
+    [76, 154, 158, 168],
+    [95, 86, 148, 162],
+  ]) {
+    ctx.beginPath();
+    ctx.moveTo(x1, y1);
+    ctx.lineTo(x2, y2);
+    ctx.stroke();
+  }
+
+  ctx.fillStyle = '#8d5524';
+  ctx.beginPath();
+  ctx.roundRect(30, 32, 34, 14, 7);
+  ctx.fill();
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
+export function createRunnerRugTexture(primary: string, stripe: string): THREE.CanvasTexture {
+  const canvas = document.createElement('canvas');
+  canvas.width = 512;
+  canvas.height = 192;
+  const ctx = canvas.getContext('2d')!;
+
+  ctx.fillStyle = primary;
+  ctx.beginPath();
+  ctx.roundRect(8, 8, 496, 176, 22);
+  ctx.fill();
+
+  ctx.fillStyle = stripe;
+  ctx.fillRect(24, 24, 464, 14);
+  ctx.fillRect(24, 154, 464, 14);
+
+  ctx.strokeStyle = 'rgba(255, 255, 255, 0.14)';
+  ctx.lineWidth = 2;
+  for (let x = 24; x < 488; x += 14) {
+    ctx.beginPath();
+    ctx.moveTo(x, 46);
+    ctx.lineTo(x, 146);
+    ctx.stroke();
+  }
+
+  ctx.strokeStyle = 'rgba(56, 30, 16, 0.35)';
+  ctx.lineWidth = 6;
+  ctx.beginPath();
+  ctx.roundRect(10, 10, 492, 172, 20);
+  ctx.stroke();
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
+export function createNeonSignTexture(title: string): THREE.CanvasTexture {
+  const canvas = document.createElement('canvas');
+  canvas.width = 512;
+  canvas.height = 192;
+  const ctx = canvas.getContext('2d')!;
+  ctx.fillStyle = '#18142b';
+  ctx.fillRect(0, 0, 512, 192);
+
+  ctx.strokeStyle = '#ff4d8d';
+  ctx.lineWidth = 10;
+  ctx.shadowColor = '#ff4d8d';
+  ctx.shadowBlur = 18;
+  ctx.strokeRect(16, 16, 480, 160);
+
+  ctx.fillStyle = '#ffe066';
+  ctx.shadowColor = '#ffbe0b';
+  ctx.shadowBlur = 20;
+  ctx.font = '900 52px "PingFang SC", "Microsoft YaHei", sans-serif';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText(`★ ${title} ★`, 256, 98);
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
