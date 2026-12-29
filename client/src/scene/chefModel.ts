@@ -750,25 +750,22 @@ export class ChefRig3D {
   }
 
   private syncAppearance(appearance: ChefAppearance, nickname: string): void {
-    const key = `${appearance.color}:${appearance.hat}:${kenneyAssets.ready ? 'k1' : 'k0'}`;
+    const key = `${appearance.color}:${appearance.hat}`;
     if (key !== this.currentAppearanceKey) {
       this.currentAppearanceKey = key;
-      this.builtWithKenney = kenneyAssets.ready;
+      this.builtWithKenney = false;
       this.apronFront.material = clayMat(appearance.color, { roughness: 0.52 });
       this.neckScarf.material = clayMat(appearance.color, { roughness: 0.45 });
       (this.ringMesh.material as THREE.MeshBasicMaterial).color.set(appearance.color);
       this.rebuildHat(appearance.hat);
 
-      const mountedGlb = this.mountGlbAvatar(appearance);
-      this.glbAvatarGroup.visible = mountedGlb;
-      // Keep procedural torso/feet hidden when sculpted GLB avatar is active (keep holdAnchor/dizzy/knife visible via torsoGroup!)
+      // Keep our ultra-crisp, high-contrast expressive Chibi Overcooked chefs (with ink rim & animated faces!)
+      this.glbAvatarGroup.visible = false;
       for (const child of this.torsoGroup.children) {
-        if (child !== this.holdAnchor && child !== this.dizzyGroup && child !== this.chopSlashMesh) {
-          child.visible = !mountedGlb;
-        }
+        child.visible = true;
       }
-      this.leftFoot.visible = !mountedGlb;
-      this.rightFoot.visible = !mountedGlb;
+      this.leftFoot.visible = true;
+      this.rightFoot.visible = true;
     }
     if (nickname !== this.currentName) {
       this.currentName = nickname;

@@ -112,8 +112,12 @@ class KenneyAssetRegistry {
               for (const m of mats) {
                 const std = m as THREE.MeshStandardMaterial;
                 if (std && 'envMapIntensity' in std) {
-                  std.envMapIntensity = 0.85;
+                  std.envMapIntensity = 0.7;
                   if (std.roughness > 0.78) std.roughness = 0.62;
+                  if (std.map) {
+                    std.map.anisotropy = 8;
+                    std.map.needsUpdate = true;
+                  }
                   std.needsUpdate = true;
                 }
               }

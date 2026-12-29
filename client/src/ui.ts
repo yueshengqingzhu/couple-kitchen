@@ -462,7 +462,7 @@ export class UIController {
     this.btnPerfMode.addEventListener('click', () => {
       const fast = this.handlers.onToggleFastMode();
       this.btnPerfMode.textContent = fast ? '⚡' : '✨';
-      this.showToast(fast ? '⚡ 已切换至流畅模式（省电稳帧）' : '✨ 已切换至精致画质（暖光泛光）', 1800);
+      this.showToast(fast ? '⚡ 已切换至流畅省电模式' : '✨ 已切换至超清锐利画质', 1800);
     });
 
     el<HTMLButtonElement>('btn-game-exit').addEventListener('click', () => {
