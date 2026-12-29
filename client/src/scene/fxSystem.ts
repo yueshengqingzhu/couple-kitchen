@@ -194,6 +194,10 @@ export class FxSystem3D {
           this.spawnBurst(x, 1.3, z, 0xffb3c1, 14, 2.4, 0.11);
           this.spawnPopup(x, 2.0, z, ev.text ?? '💕 甜蜜默契加速!', '#ff4d8d');
           break;
+        case 'rush_hour':
+          this.spawnPopup(x, 2.2, z, ev.text ?? '🔥 客流高峰！订单加速！', '#ff595e');
+          this.addShake(0.18);
+          break;
         case 'invalid_combo':
           this.spawnPopup(x, 1.65, z, '配不上!', '#ff595e');
           break;

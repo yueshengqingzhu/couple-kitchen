@@ -448,4 +448,67 @@ describe('KitchenSimulation throwing, floor items, conveyors, emotes, solo & tit
     const counter = snap.tiles.find((t) => t.x === 5 && t.y === 3)!;
     expect(counter.item?.kind === 'ingredient' && counter.item.ingredient).toBe('tomato');
   });
+
+  it('enforces authentic Overcooked 2 prep buffer, out-of-order combo reset, itemized receipt, 4-star platinum & solo thresholds', () => {
+    // Level 2 has prepUntilFirstServe: true -> clock stays paused for up to 15s until first serve
+    const sim2 = new KitchenSimulation(getLevelById(2)!, [PLAYERS[0], PLAYERS[1]], { rngSeed: 1 });
+    expect(sim2.getSnapshot().prepTimeRemaining).toBe(15);
+    stepSeconds(sim2, 3.0);
+    expect(sim2.getSnapshot().timeRemaining).toBe(180);
+    expect(sim2.getSnapshot().prepTimeRemaining).toBeCloseTo(12, 0);
+
+    // Out-of-order serve on Level 1 resets Tip Multiplier combo back to 0!
+    const sim1 = new KitchenSimulation(getLevelById(1)!, [PLAYERS[0], PLAYERS[1]], { rngSeed: 1 });
+    sim1.debugSetOrders([
+      { id: 'first', dishId: 'garden_burger', timeRemaining: 50, maxTime: 60, createdAtSec: 0 },
+      { id: 'second', dishId: 'classic_burger', timeRemaining: 50, maxTime: 50, createdAtSec: 1 },
+    ]);
+    sim1.debugSetChefPosition(0, 12.4, 1.5, 1, 0);
+    sim1.debugSetChefHolding(0, { kind: 'plate', id: 'p_oo', dirty: false, contents: ['bun', 'patty_cooked'] });
+    sim1.setPlayerInput(0, { ...IDLE, interactPressed: true });
+    sim1.step(1 / 30);
+    expect(sim1.getSnapshot().combo).toBe(0);
+
+    const summary = sim1.getSummary();
+    expect(summary.ordersBaseScore).toBeGreaterThan(0);
+    expect(summary.tipsBonusScore).toBeGreaterThan(0);
+    expect(summary.passed).toBe(false); // 1 dish < 160 1-star threshold
+
+    // 4-star Platinum & Solo calibration check via computeMatchSummary
+    const platDuo = computeMatchSummary({
+      level: getLevelById(1)!,
+      soloMode: false,
+      score: 700,
+      ordersBaseScore: 500,
+      tipsBonusScore: 200,
+      failedPenaltyScore: 0,
+      ordersCompleted: 9,
+      ordersMissed: 0,
+      maxCombo: 4,
+      chefs: [PLAYERS[0], PLAYERS[1]],
+      stats: [
+        { chops: 5, dishesServed: 5, throwsCaught: 1, firesCaused: 0, firesExtinguished: 0, bumps: 0, washes: 2, emotesSent: 1 },
+        { chops: 4, dishesServed: 4, throwsCaught: 1, firesCaused: 0, firesExtinguished: 0, bumps: 0, washes: 2, emotesSent: 1 },
+      ],
+    });
+    expect(platDuo.passed).toBe(true);
+    expect(platDuo.stars).toBe(4);
+    expect(platDuo.duoEasterEggTitle).toBe('神仙默契搭档');
+
+    const soloPass = computeMatchSummary({
+      level: getLevelById(1)!,
+      soloMode: true,
+      score: 130, // >= 120 solo 1★ threshold (even though < 160 duo 1★ threshold!)
+      ordersCompleted: 2,
+      ordersMissed: 0,
+      maxCombo: 2,
+      chefs: [PLAYERS[0], PLAYERS[1]],
+      stats: [
+        { chops: 2, dishesServed: 2, throwsCaught: 0, firesCaused: 0, firesExtinguished: 0, bumps: 0, washes: 0, emotesSent: 0 },
+        { chops: 0, dishesServed: 0, throwsCaught: 0, firesCaused: 0, firesExtinguished: 0, bumps: 0, washes: 0, emotesSent: 0 },
+      ],
+    });
+    expect(soloPass.passed).toBe(true);
+    expect(soloPass.stars).toBe(1);
+  });
 });

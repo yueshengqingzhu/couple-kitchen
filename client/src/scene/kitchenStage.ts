@@ -35,6 +35,7 @@ import {
 } from './materials.js';
 import { buildIngredient3D, buildItem3D, getItemSignature } from './foodModels.js';
 import { kayKitAssets, type KayKitModelName } from './kaykitAssets.js';
+import { buildOuterWorldForLevel, type OuterWorldRig } from './outerWorld.js';
 
 const G_BODY_ROUND = new RoundedBoxGeometry(0.96, 0.78, 0.96, 3, 0.06);
 const G_TOP_ROUND = new RoundedBoxGeometry(1.0, 0.14, 1.0, 3, 0.045);
@@ -177,6 +178,10 @@ export class KitchenStage3D {
   private customerBubble: THREE.Sprite | null = null;
   private customerBubbleKey = '';
   private customerHappyTimer = 0;
+  private servingBell: THREE.Object3D | null = null;
+  private servingBellRing: THREE.Mesh | null = null;
+  private servingBellPop = 0;
+  private outerWorld: OuterWorldRig | null = null;
   private conveyorTextures: THREE.CanvasTexture[] = [];
   private waterTexture: THREE.CanvasTexture | null = null;
   private highwayTexture: THREE.CanvasTexture | null = null;
@@ -230,6 +235,7 @@ export class KitchenStage3D {
 
   triggerCustomerCelebrate(): void {
     this.customerHappyTimer = 1.6;
+    this.servingBellPop = 1.0;
   }
 
   buildForLevel(level: LevelDefinition): void {
@@ -446,6 +452,10 @@ export class KitchenStage3D {
     this.customerRightHand = null;
     this.customerBubble = null;
     this.customerBubbleKey = '';
+    this.servingBell = null;
+    this.servingBellRing = null;
+    this.servingBellPop = 0;
+    this.outerWorld = null;
     this.conveyorTextures = [];
     this.waterTexture = null;
     this.highwayTexture = null;
@@ -534,6 +544,20 @@ export class KitchenStage3D {
     );
     menuFace.position.set(0, 1.68, 0.21);
     wallGroup.add(menuFrame, menuFace);
+
+    // Warm brass kitchen wall sconces flanking the menu board!
+    const sconceMetal = metalMat(0xd4a359, 0.25, 0.85);
+    const sconceGlow = clayMat(0xffe8a3, { emissive: 0xffc857, emissiveIntensity: 1.5, roughness: 0.2 });
+    for (const sx of [-1.62, 1.62]) {
+      const mount = new THREE.Mesh(G_CYL, sconceMetal);
+      mount.rotation.x = Math.PI / 2;
+      mount.scale.set(0.08, 0.08, 0.08);
+      mount.position.set(sx, 1.85, 0.14);
+      const shade = new THREE.Mesh(G_SPHERE, sconceGlow);
+      shade.scale.set(0.11, 0.14, 0.11);
+      shade.position.set(sx, 1.94, 0.22);
+      wallGroup.add(mount, shade);
+    }
 
     // Level 3 Sushi Japanese Noren Split Fabric Curtains along top eaves!
     if (level.theme === 'sushi') {
@@ -925,6 +949,22 @@ export class KitchenStage3D {
       bell.position.set(-0.26, 0.95, -0.28);
       bell.castShadow = true;
       group.add(bell);
+      this.servingBell = bell;
+
+      const bellRing = new THREE.Mesh(
+        new THREE.RingGeometry(0.14, 0.21, 18),
+        new THREE.MeshBasicMaterial({
+          color: 0xffe066,
+          transparent: true,
+          opacity: 0,
+          side: THREE.DoubleSide,
+        })
+      );
+      bellRing.rotation.x = -Math.PI / 2;
+      bellRing.position.set(-0.26, 0.96, -0.28);
+      bellRing.visible = false;
+      group.add(bellRing);
+      this.servingBellRing = bellRing;
     } else if (tile.type === 'conveyor' && tile.conveyorDir) {
       const tex = createConveyorTexture();
       this.conveyorTextures.push(tex);
@@ -1446,6 +1486,10 @@ export class KitchenStage3D {
       clayMat(0x2b2118, { roughness: 0.8 })
     );
     this.root.add(wire);
+
+    // Rich custom animated outer-world diorama tailored to every level theme!
+    this.outerWorld = buildOuterWorldForLevel(level, pal);
+    this.root.add(this.outerWorld.group);
   }
 
   private conveyorRotation(dir: Direction): number {
@@ -1497,6 +1541,29 @@ export class KitchenStage3D {
       pr.outer.rotation.z = nowSec * 2.8 + pr.phase;
       const pulse = 0.92 + Math.sin(nowSec * 6 + pr.phase) * 0.1;
       pr.inner.scale.set(0.32 * pulse, 0.025, 0.32 * pulse);
+    }
+
+    // Bouncing golden service bell + golden ripple ring on delivery!
+    if (this.servingBell && this.servingBellPop > 0) {
+      this.servingBellPop = Math.max(0, this.servingBellPop - dt * 2.4);
+      const p = this.servingBellPop;
+      const hop = Math.sin(p * Math.PI * 2) * 0.08 * p;
+      this.servingBell.position.y = 0.95 + Math.abs(hop);
+      this.servingBell.scale.set(0.14 * (1 + p * 0.28), 0.1 * (1 - p * 0.15), 0.14 * (1 + p * 0.28));
+      if (this.servingBellRing) {
+        this.servingBellRing.visible = true;
+        this.servingBellRing.scale.setScalar(1 + (1 - p) * 2.8);
+        (this.servingBellRing.material as THREE.MeshBasicMaterial).opacity = p * 0.85;
+      }
+    } else if (this.servingBell) {
+      this.servingBell.position.y = 0.95;
+      this.servingBell.scale.set(0.14, 0.1, 0.14);
+      if (this.servingBellRing) this.servingBellRing.visible = false;
+    }
+
+    // Animate custom biome outer world (sakura trees, sampan boats, speeding cars, penguins, balloons, etc.)!
+    if (this.outerWorld) {
+      this.outerWorld.update(dt, nowSec, this.customerHappyTimer > 0);
     }
 
     // Animate 3D seated customer (claps/waves happily on delivery, shows #1 craving thought bubble!)

@@ -125,7 +125,12 @@ export class KitchenSimulation {
 
   private tickCount = 0;
   private timeRemaining: number;
+  private prepTimeRemaining = 0;
+  private rushHourAnnounced = false;
   private score = 0;
+  private ordersBaseScore = 0;
+  private tipsBonusScore = 0;
+  private failedPenaltyScore = 0;
   private combo = 0;
   private maxCombo = 0;
   private heartBoostTimer = 0;
@@ -185,6 +190,8 @@ export class KitchenSimulation {
         : this.difficulty === 'chaos'
           ? Math.max(120, level.durationSec - 30)
           : level.durationSec;
+    // Authentic Overcooked 2 prep buffer on dynamic-gimmick levels: up to 15s calm prep until first serve!
+    this.prepTimeRemaining = level.prepUntilFirstServe ? 15 : 0;
 
     this.tiles = level.tiles.map((t) => ({
       ...t,
@@ -341,7 +348,20 @@ export class KitchenSimulation {
     if (this.isFinished()) return [];
     const events: GameEvent[] = [];
     this.tickCount++;
-    this.timeRemaining = Math.max(0, this.timeRemaining - dt);
+    if (this.prepTimeRemaining > 0) {
+      this.prepTimeRemaining = Math.max(0, this.prepTimeRemaining - dt);
+    } else {
+      this.timeRemaining = Math.max(0, this.timeRemaining - dt);
+      if (!this.rushHourAnnounced && this.timeRemaining <= 60 && this.timeRemaining > 0) {
+        this.rushHourAnnounced = true;
+        events.push({
+          type: 'rush_hour',
+          x: this.level.width / 2,
+          y: this.level.height / 2,
+          text: '🔥 客流高峰！订单加速！',
+        });
+      }
+    }
 
     // Handle solo chef switch before movement (legacy non-seq path)
     if (this.soloMode && this.pendingSoloSwitch) {
@@ -1262,19 +1282,33 @@ export class KitchenSimulation {
       const order = this.orders[matchIdx];
       this.orders.splice(matchIdx, 1);
 
-      if (matchIdx === 0) {
+      // Strict Overcooked! 2 Tip Multiplier rule:
+      // Serving the leftmost priority ticket builds streak x1 -> x2 -> x3 -> x4;
+      // serving out of order resets the streak back to 0!
+      const wasStreak = matchIdx === 0;
+      if (wasStreak) {
         this.combo = Math.min(4, this.combo + 1);
       } else {
-        this.combo = Math.max(1, this.combo);
+        this.combo = 0;
       }
       if (this.combo > this.maxCombo) this.maxCombo = this.combo;
 
+      // Serving first dish immediately ends prep buffer and starts main clock
+      if (this.prepTimeRemaining > 0) {
+        this.prepTimeRemaining = 0;
+      }
+
       const base = DISH_RECIPES[dishId].baseScore;
       const tip = Math.round(20 * Math.max(0, order.timeRemaining / order.maxTime));
-      const multiplier = 1 + (this.combo - 1) * 0.25;
+      const multiplier = this.combo >= 1 ? 1 + (this.combo - 1) * 0.25 : 1.0;
       const diffMul = this.difficulty === 'chaos' ? 1.25 : 1.0;
-      const gained = Math.round((base + tip) * multiplier * diffMul);
-      this.score += gained;
+      const baseEarned = Math.round(base * diffMul);
+      const totalGained = Math.round((base + tip) * multiplier * diffMul);
+      const tipBonus = Math.max(0, totalGained - baseEarned);
+
+      this.ordersBaseScore += baseEarned;
+      this.tipsBonusScore += tipBonus;
+      this.score += totalGained;
       this.ordersCompleted++;
       this.stats[seat].dishesServed++;
 
@@ -1286,12 +1320,19 @@ export class KitchenSimulation {
         x: tile.x + 0.5,
         y: tile.y + 0.5,
         seat,
-        value: gained,
-        text: this.combo >= 2 ? `+${gained} 🔥x${this.combo}` : `+${gained}`,
+        value: totalGained,
+        text:
+          this.combo >= 2
+            ? `+${totalGained} 🔥x${this.combo}`
+            : !wasStreak
+              ? `+${totalGained} (乱序断连)`
+              : `+${totalGained}`,
       });
     } else {
       // Wrong dish penalty
+      const deducted = Math.min(this.score, WRONG_ORDER_PENALTY);
       this.score = Math.max(0, this.score - WRONG_ORDER_PENALTY);
+      this.failedPenaltyScore += deducted;
       this.combo = 0;
       plate.contents = [];
       events.push({
@@ -1300,7 +1341,7 @@ export class KitchenSimulation {
         y: tile.y + 0.5,
         seat,
         value: -WRONG_ORDER_PENALTY,
-        text: `-${WRONG_ORDER_PENALTY}`,
+        text: `-${WRONG_ORDER_PENALTY} 上错菜啦!`,
       });
     }
   }
@@ -1475,6 +1516,9 @@ export class KitchenSimulation {
   }
 
   private stepOrders(dt: number, events: GameEvent[]): void {
+    // During Overcooked 2 prep buffer, existing orders stay fresh and do not expire
+    if (this.prepTimeRemaining > 0) return;
+
     for (let i = this.orders.length - 1; i >= 0; i--) {
       const order = this.orders[i];
       order.timeRemaining -= dt;
@@ -1482,12 +1526,15 @@ export class KitchenSimulation {
         this.orders.splice(i, 1);
         this.ordersMissed++;
         this.combo = 0;
+        const deducted = Math.min(this.score, WRONG_ORDER_PENALTY);
         this.score = Math.max(0, this.score - WRONG_ORDER_PENALTY);
+        this.failedPenaltyScore += deducted;
         events.push({
           type: 'order_expired',
           x: this.level.width / 2,
           y: 0.5,
           value: -WRONG_ORDER_PENALTY,
+          text: `-${WRONG_ORDER_PENALTY} 漏单!`,
         });
       }
     }
@@ -1495,7 +1542,8 @@ export class KitchenSimulation {
     this.orderSpawnTimer -= dt;
     if (this.orders.length === 0 || (this.orderSpawnTimer <= 0 && this.orders.length < MAX_ORDERS)) {
       this.spawnOrder();
-      this.orderSpawnTimer = this.timeRemaining < 45 ? 10 : 14;
+      // Final 60s Rush Hour tightens order cadence just like Overcooked! 2
+      this.orderSpawnTimer = this.timeRemaining <= 60 ? 9.5 : 14;
     }
   }
 
@@ -1715,7 +1763,11 @@ export class KitchenSimulation {
   getSummary(): MatchSummary {
     return computeMatchSummary({
       level: this.level,
+      soloMode: this.soloMode,
       score: this.score,
+      ordersBaseScore: this.ordersBaseScore,
+      tipsBonusScore: this.tipsBonusScore,
+      failedPenaltyScore: this.failedPenaltyScore,
       ordersCompleted: this.ordersCompleted,
       ordersMissed: this.ordersMissed,
       maxCombo: this.maxCombo,
@@ -1732,6 +1784,8 @@ export class KitchenSimulation {
       tick: this.tickCount,
       levelId: this.level.id,
       timeRemaining: this.timeRemaining,
+      prepTimeRemaining: this.prepTimeRemaining,
+      rushHourActive: this.rushHourAnnounced,
       score: this.score,
       combo: this.combo,
       heartBoostTimer: this.heartBoostTimer,
@@ -1769,7 +1823,11 @@ export class KitchenSimulation {
 
 export interface MatchSummaryInput {
   level: LevelDefinition;
+  soloMode?: boolean;
   score: number;
+  ordersBaseScore?: number;
+  tipsBonusScore?: number;
+  failedPenaltyScore?: number;
   ordersCompleted: number;
   ordersMissed: number;
   maxCombo: number;
@@ -1826,11 +1884,21 @@ function pickTitleForPlayer(mine: PlayerStats, other: PlayerStats, taken: Set<st
 }
 
 export function computeMatchSummary(input: MatchSummaryInput): MatchSummary {
-  const [s1, s2, s3] = input.level.starThresholds;
-  const stars: 0 | 1 | 2 | 3 = input.score >= s3 ? 3 : input.score >= s2 ? 2 : input.score >= s1 ? 1 : 0;
+  const thresholds: [number, number, number, number] = input.soloMode
+    ? [...input.level.soloStarThresholds]
+    : [
+        input.level.starThresholds[0],
+        input.level.starThresholds[1],
+        input.level.starThresholds[2],
+        input.level.platinumThreshold,
+      ];
+  const [s1, s2, s3, s4] = thresholds;
+  const stars: 0 | 1 | 2 | 3 | 4 =
+    input.score >= s4 ? 4 : input.score >= s3 ? 3 : input.score >= s2 ? 2 : input.score >= s1 ? 1 : 0;
+  const passed = stars >= 1;
   const totalFires = input.stats[0].firesCaused + input.stats[1].firesCaused;
   const duoEasterEggTitle =
-    stars === 3 && totalFires === 0 && input.ordersMissed === 0 ? '神仙默契搭档' : undefined;
+    stars >= 3 && totalFires === 0 && input.ordersMissed === 0 ? '神仙默契搭档' : undefined;
 
   const taken = new Set<string>();
   const badge0 = pickTitleForPlayer(input.stats[0], input.stats[1], taken);
@@ -1855,8 +1923,14 @@ export function computeMatchSummary(input: MatchSummaryInput): MatchSummary {
 
   return {
     levelId: input.level.id,
+    worldCode: input.level.worldCode,
     levelName: input.level.name,
+    passed,
     score: input.score,
+    ordersBaseScore: input.ordersBaseScore ?? input.score,
+    tipsBonusScore: input.tipsBonusScore ?? 0,
+    failedPenaltyScore: input.failedPenaltyScore ?? 0,
+    thresholds,
     stars,
     ordersCompleted: input.ordersCompleted,
     ordersMissed: input.ordersMissed,

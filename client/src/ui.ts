@@ -148,6 +148,7 @@ export class UIController {
   private hudCombo = el<HTMLElement>('hud-combo');
   private hudStarFill = el<HTMLElement>('hud-star-fill');
   private hudStarIcons = el<HTMLElement>('hud-star-icons');
+  private hudNextStar = el<HTMLElement>('hud-next-star');
   private btnMute = el<HTMLButtonElement>('btn-mute');
   private btnToggleOrders = el<HTMLButtonElement>('btn-toggle-orders');
   private btnSwitchChef = el<HTMLButtonElement>('btn-switch-chef');
@@ -584,8 +585,12 @@ export class UIController {
     }
 
     const starsMap = this.loadStars();
-    const totalStars = LEVELS.reduce((acc, l) => acc + (starsMap[l.id] ?? 0), 0);
-    el<HTMLElement>('lobby-total-stars').textContent = `⭐ ${totalStars} / ${LEVELS.length * 3}`;
+    const totalStars = LEVELS.reduce((acc, l) => acc + Math.min(3, starsMap[l.id] ?? 0), 0);
+    const platCount = LEVELS.filter((l) => (starsMap[l.id] ?? 0) >= 4).length;
+    el<HTMLElement>('lobby-total-stars').textContent =
+      platCount > 0
+        ? `⭐ ${totalStars}/${LEVELS.length * 3} · ✦${platCount}`
+        : `⭐ ${totalStars} / ${LEVELS.length * 3}`;
 
     const isHost = localSeat === room.hostSeat;
     const diffPicker = el<HTMLElement>('difficulty-picker');
@@ -607,22 +612,32 @@ export class UIController {
     levelList.innerHTML = '';
     for (const lvl of LEVELS) {
       const best = starsMap[lvl.id] ?? 0;
-      const starStr = '★'.repeat(best) + '☆'.repeat(3 - best);
+      const starStr = best >= 4 ? '★★★✦' : '★'.repeat(best) + '☆'.repeat(3 - best);
       const card = document.createElement('button');
       card.className = `level-card ${room.levelId === lvl.id ? 'selected' : ''}`;
 
       const top = document.createElement('div');
       top.className = 'level-card-top';
       const title = document.createElement('span');
-      title.textContent = `${lvl.id}. ${lvl.name}`;
+      title.textContent = `${lvl.worldCode} ${lvl.name}`;
       const stars = document.createElement('span');
-      stars.className = 'level-stars';
+      stars.className = `level-stars ${best >= 4 ? 'platinum' : ''}`;
       stars.textContent = starStr;
       top.append(title, stars);
 
+      const metaRow = document.createElement('div');
+      metaRow.className = 'level-meta-row';
+      const gimmickSpan = document.createElement('span');
+      gimmickSpan.className = 'gimmick-badge';
+      gimmickSpan.textContent = lvl.gimmickTag;
+      const goalSpan = document.createElement('span');
+      goalSpan.className = 'goal-badge';
+      goalSpan.textContent = `★${lvl.starThresholds[0]} ★★★${lvl.starThresholds[2]}`;
+      metaRow.append(gimmickSpan, goalSpan);
+
       const sub = document.createElement('div');
       sub.className = 'level-sub';
-      sub.textContent = lvl.subtitle;
+      sub.textContent = lvl.clearRuleText;
 
       const dishesRow = document.createElement('div');
       dishesRow.className = 'level-dishes';
@@ -634,7 +649,7 @@ export class UIController {
         dishesRow.appendChild(wrap);
       }
 
-      card.append(top, sub, dishesRow);
+      card.append(top, metaRow, sub, dishesRow);
       card.addEventListener('click', () => {
         if (isHost) this.handlers.onSelectLevel(lvl.id);
         else this.showToast('由房主切换关卡哦');
@@ -672,13 +687,21 @@ export class UIController {
   }
 
   renderHud(snapshot: GameSnapshot, localSeat: 0 | 1): void {
-    const mins = Math.floor(snapshot.timeRemaining / 60);
-    const secs = Math.floor(snapshot.timeRemaining % 60);
-    this.hudTimerText.textContent = `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
-    this.hudTimer.classList.toggle('urgent', snapshot.timeRemaining <= 30);
+    const prepRem = snapshot.prepTimeRemaining ?? 0;
+    if (prepRem > 0.05) {
+      this.hudTimerText.textContent = `备菜 ${Math.ceil(prepRem)}s`;
+      this.hudTimer.classList.add('prep-mode');
+      this.hudTimer.classList.remove('urgent');
+    } else {
+      const mins = Math.floor(snapshot.timeRemaining / 60);
+      const secs = Math.floor(snapshot.timeRemaining % 60);
+      this.hudTimerText.textContent = `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
+      this.hudTimer.classList.remove('prep-mode');
+      this.hudTimer.classList.toggle('urgent', snapshot.timeRemaining <= 30);
+    }
     this.finalTenVignette.classList.toggle(
       'hidden',
-      !(snapshot.timeRemaining <= 10 && snapshot.timeRemaining > 0)
+      !(prepRem <= 0 && snapshot.timeRemaining <= 10 && snapshot.timeRemaining > 0)
     );
 
     if (snapshot.score !== this.lastShownScore) {
@@ -744,11 +767,27 @@ export class UIController {
           this.recipeAtlasList.appendChild(row);
         }
       }
-      const [s1, s2, s3] = lvl.starThresholds;
-      const stars = snapshot.score >= s3 ? 3 : snapshot.score >= s2 ? 2 : snapshot.score >= s1 ? 1 : 0;
-      const pct = Math.min(100, (snapshot.score / s3) * 100);
+      const [s1, s2, s3, s4] = snapshot.soloMode
+        ? lvl.soloStarThresholds
+        : [lvl.starThresholds[0], lvl.starThresholds[1], lvl.starThresholds[2], lvl.platinumThreshold];
+      const stars =
+        snapshot.score >= s4 ? 4 : snapshot.score >= s3 ? 3 : snapshot.score >= s2 ? 2 : snapshot.score >= s1 ? 1 : 0;
+      const pct = Math.min(100, (snapshot.score / (stars >= 3 ? s4 : s3)) * 100);
       this.hudStarFill.style.width = `${pct}%`;
-      this.hudStarIcons.textContent = '★'.repeat(stars) + '☆'.repeat(3 - stars);
+      this.hudStarFill.classList.toggle('platinum', stars >= 4);
+      this.hudStarIcons.textContent = stars >= 4 ? '★★★✦' : '★'.repeat(stars) + '☆'.repeat(3 - stars);
+      this.hudStarIcons.classList.toggle('platinum', stars >= 4);
+      if (stars === 0) {
+        this.hudNextStar.textContent = `距★过关还差 ${Math.max(0, s1 - snapshot.score)}`;
+      } else if (stars === 1) {
+        this.hudNextStar.textContent = `✓已过关 · ★★差 ${Math.max(0, s2 - snapshot.score)}`;
+      } else if (stars === 2) {
+        this.hudNextStar.textContent = `★★ · ★★★差 ${Math.max(0, s3 - snapshot.score)}`;
+      } else if (stars === 3) {
+        this.hudNextStar.textContent = `★★★ · ✦4星差 ${Math.max(0, s4 - snapshot.score)}`;
+      } else {
+        this.hudNextStar.textContent = '✦ 传说4星白金厨神!';
+      }
     }
 
     this.btnSwitchChef.classList.toggle('hidden', !snapshot.soloMode);
@@ -871,6 +910,15 @@ export class UIController {
     this.recipeAtlasCard.classList.add('hidden');
     this.resultsOverlay.classList.remove('hidden');
 
+    const verdict = el<HTMLElement>('results-verdict');
+    verdict.className = `verdict-stamp ${summary.passed ? (summary.stars >= 4 ? 'platinum' : 'passed') : 'failed'}`;
+    verdict.textContent =
+      summary.stars >= 4
+        ? '✦ 传说 4 星白金通关！'
+        : summary.passed
+          ? `🎉 ${summary.worldCode} 过关成功！`
+          : `💔 未达 1★ 过关线（需 ${summary.thresholds[0]} 分）`;
+
     const egg = el<HTMLElement>('results-easter-egg');
     if (summary.duoEasterEggTitle) {
       egg.textContent = `✨ ${summary.duoEasterEggTitle} ✨`;
@@ -882,10 +930,35 @@ export class UIController {
       egg.classList.add('hidden');
     }
 
-    el<HTMLElement>('results-level-title').textContent = `${summary.levelName} · 营业结算`;
-    el<HTMLElement>('results-stars').textContent = '★'.repeat(summary.stars) + '☆'.repeat(3 - summary.stars);
+    el<HTMLElement>('results-level-title').textContent = `${summary.worldCode} ${summary.levelName} · 营业结算`;
+    const starsEl = el<HTMLElement>('results-stars');
+    starsEl.textContent =
+      summary.stars >= 4 ? '★ ★ ★ ✦' : '★'.repeat(summary.stars) + '☆'.repeat(3 - summary.stars);
+    starsEl.classList.toggle('platinum', summary.stars >= 4);
+
+    // Authentic Overcooked! 2 Itemized Receipt Ledger
+    const [t1, t2, t3, t4] = summary.thresholds;
+    const receipt = el<HTMLElement>('results-receipt');
+    receipt.innerHTML = '';
+    const rows: Array<[string, string, string]> = [
+      [`已交付订单 (${summary.ordersCompleted}单)`, `+${summary.ordersBaseScore}`, 'pos'],
+      [`顺序连击 & 小费奖励 (最高x${Math.max(1, summary.maxCombo)})`, `+${summary.tipsBonusScore}`, 'tip'],
+      [`漏单 / 上错菜扣分 (${summary.ordersMissed}漏单)`, summary.failedPenaltyScore > 0 ? `-${summary.failedPenaltyScore}` : '0', summary.failedPenaltyScore > 0 ? 'neg' : ''],
+    ];
+    for (const [label, val, cls] of rows) {
+      const row = document.createElement('div');
+      row.className = 'receipt-row';
+      const l = document.createElement('span');
+      l.textContent = label;
+      const v = document.createElement('strong');
+      v.className = cls;
+      v.textContent = val;
+      row.append(l, v);
+      receipt.appendChild(row);
+    }
+
     el<HTMLElement>('results-score-line').textContent =
-      `总分 ${summary.score}${isNewRecord ? ' (新纪录!)' : ` (纪录 ${bestScore})`} ｜ 出餐 ${summary.ordersCompleted} 单 ｜ 漏单 ${summary.ordersMissed} ｜ 最高连击 x${Math.max(1, summary.maxCombo)}`;
+      `最终总分 ${summary.score}${isNewRecord ? ' (新纪录!)' : ` (纪录 ${bestScore})`} ｜ 星级线 ★${t1} · ★★${t2} · ★★★${t3} · ✦${t4}`;
 
     const wrap = el<HTMLElement>('results-players');
     wrap.innerHTML = '';
@@ -917,11 +990,15 @@ export class UIController {
 
     const isHost = this.lastRoom ? this.localSeat === this.lastRoom.hostSeat : true;
     this.lastSummaryLevelId = summary.levelId;
-    el<HTMLButtonElement>('btn-rematch').disabled = !isHost;
+    const rematchBtn = el<HTMLButtonElement>('btn-rematch');
+    rematchBtn.disabled = !isHost;
+    rematchBtn.textContent = summary.passed ? '🔥 再刷高星' : '🔥 再来一局冲1★';
     const nextLvl = getLevelById(summary.levelId + 1);
     this.btnNextLevel.classList.toggle('hidden', !isHost || !nextLvl);
     if (nextLvl) {
-      this.btnNextLevel.textContent = `➡️ 第${nextLvl.id}关`;
+      this.btnNextLevel.textContent = summary.passed
+        ? `➡️ 下一关 ${nextLvl.worldCode}`
+        : `⏭️ 试玩 ${nextLvl.worldCode}`;
     }
   }
 }

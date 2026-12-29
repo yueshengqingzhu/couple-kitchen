@@ -162,13 +162,20 @@ export type LevelTheme =
 
 export interface LevelDefinition {
   id: number;
+  worldCode: string;
   name: string;
   subtitle: string;
+  gimmickTag: string;
+  clearRuleText: string;
   theme: LevelTheme;
   width: number;
   height: number;
   durationSec: number;
   starThresholds: [number, number, number];
+  platinumThreshold: number;
+  soloStarThresholds: [number, number, number, number];
+  requiredTotalStars: number;
+  prepUntilFirstServe?: boolean;
   orderPool: DishId[];
   spawns: [{ x: number; y: number }, { x: number; y: number }];
   tiles: TileDef[];
@@ -270,9 +277,15 @@ export interface PlayerSummary {
 
 export interface MatchSummary {
   levelId: number;
+  worldCode: string;
   levelName: string;
+  passed: boolean;
   score: number;
-  stars: 0 | 1 | 2 | 3;
+  ordersBaseScore: number;
+  tipsBonusScore: number;
+  failedPenaltyScore: number;
+  thresholds: [number, number, number, number];
+  stars: 0 | 1 | 2 | 3 | 4;
   ordersCompleted: number;
   ordersMissed: number;
   maxCombo: number;
@@ -301,7 +314,8 @@ export type GameEventType =
   | 'bridge_drop'
   | 'portal_warp'
   | 'truck_horn'
-  | 'heart_boost';
+  | 'heart_boost'
+  | 'rush_hour';
 
 export interface GameEvent {
   type: GameEventType;
@@ -318,6 +332,8 @@ export interface GameSnapshot {
   tick: number;
   levelId: number;
   timeRemaining: number;
+  prepTimeRemaining?: number;
+  rushHourActive?: boolean;
   score: number;
   combo: number;
   heartBoostTimer?: number;

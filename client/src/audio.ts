@@ -295,6 +295,11 @@ export class SoundEngine {
         this.tone(1046.5, 0.22, 'triangle', 0.16, 0.18);
         this.tone(1318.5, 0.26, 'sine', 0.15, 0.24);
         break;
+      case 'rush_hour':
+        this.tone(440, 0.1, 'triangle', 0.15, 0);
+        this.tone(587.33, 0.1, 'triangle', 0.15, 0.1);
+        this.tone(880, 0.22, 'triangle', 0.17, 0.2);
+        break;
       case 'emote':
         this.tone(720, 0.07, 'sine', 0.12, 0, 1020);
         break;
