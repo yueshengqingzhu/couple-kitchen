@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import { getLevelById, type GameEvent, type GameSnapshot } from '@couple-kitchen/shared';
 import type { JoystickVisual } from './input.js';
 import { THEME_PALETTES } from './scene/materials.js';
@@ -18,7 +19,6 @@ export class KitchenRenderer {
   private fx = new FxSystem3D();
   private chefs: [ChefRig3D, ChefRig3D];
 
-  // Lightweight 2D overlay canvas solely for the floating virtual joystick ring
   private joyCanvas: HTMLCanvasElement;
   private joyCtx: CanvasRenderingContext2D | null;
 
@@ -26,8 +26,8 @@ export class KitchenRenderer {
   private height = 540;
   private lastRenderMs = 0;
 
-  private baseCamPos = new THREE.Vector3(7, 13.5, 11.8);
-  private lookTarget = new THREE.Vector3(7, 0.1, 3.65);
+  private baseCamPos = new THREE.Vector3(7, 13.8, 12.6);
+  private lookTarget = new THREE.Vector3(7, 0.1, 3.85);
 
   constructor(canvas: HTMLCanvasElement) {
     this.canvas = canvas;
@@ -40,31 +40,38 @@ export class KitchenRenderer {
     this.webgl.shadowMap.type = THREE.PCFSoftShadowMap;
     this.webgl.outputColorSpace = THREE.SRGBColorSpace;
     this.webgl.toneMapping = THREE.ACESFilmicToneMapping;
-    this.webgl.toneMappingExposure = 1.08;
+    this.webgl.toneMappingExposure = 1.04;
 
-    this.camera = new THREE.PerspectiveCamera(38, 16 / 9, 0.5, 80);
+    // Studio IBL environment map so stainless steel, ceramic plates, water & glazed food gleam!
+    const pmrem = new THREE.PMREMGenerator(this.webgl);
+    const envTex = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
+    this.scene.environment = envTex;
+    pmrem.dispose();
 
-    // Warm Pixar/Overcooked 3-point lighting
-    this.hemiLight = new THREE.HemisphereLight(0xfff6e5, 0x5c3c2e, 1.15);
+    this.camera = new THREE.PerspectiveCamera(36, 16 / 9, 0.5, 90);
+
+    // Rich Pixar/Overcooked 3-point warm lighting + 2048px soft shadows
+    this.hemiLight = new THREE.HemisphereLight(0xfff6e5, 0x5c3c2e, 0.85);
     this.scene.add(this.hemiLight);
 
-    this.sunLight = new THREE.DirectionalLight(0xfff3d6, 1.5);
-    this.sunLight.position.set(12, 18, 11);
+    this.sunLight = new THREE.DirectionalLight(0xfff0d1, 1.55);
+    this.sunLight.position.set(13, 19, 12);
     this.sunLight.castShadow = true;
-    this.sunLight.shadow.mapSize.set(1024, 1024);
+    this.sunLight.shadow.mapSize.set(2048, 2048);
     this.sunLight.shadow.camera.near = 2;
-    this.sunLight.shadow.camera.far = 42;
-    this.sunLight.shadow.camera.left = -12;
-    this.sunLight.shadow.camera.right = 12;
-    this.sunLight.shadow.camera.top = 10;
-    this.sunLight.shadow.camera.bottom = -10;
-    this.sunLight.shadow.bias = -0.0008;
+    this.sunLight.shadow.camera.far = 48;
+    this.sunLight.shadow.camera.left = -13;
+    this.sunLight.shadow.camera.right = 13;
+    this.sunLight.shadow.camera.top = 11;
+    this.sunLight.shadow.camera.bottom = -11;
+    this.sunLight.shadow.bias = -0.0005;
+    this.sunLight.shadow.normalBias = 0.025;
     this.sunLight.target.position.set(7, 0, 4);
     this.scene.add(this.sunLight, this.sunLight.target);
 
-    const fillLight = new THREE.DirectionalLight(0xffb5a7, 0.4);
-    fillLight.position.set(-6, 10, -4);
-    this.scene.add(fillLight);
+    const rimLight = new THREE.DirectionalLight(0xffb5a7, 0.45);
+    rimLight.position.set(-7, 11, -5);
+    this.scene.add(rimLight);
 
     this.scene.add(this.stage.root);
     this.scene.add(this.fx.root);
@@ -72,7 +79,6 @@ export class KitchenRenderer {
     this.chefs = [new ChefRig3D('#ff7b7b'), new ChefRig3D('#6ec6ff')];
     this.scene.add(this.chefs[0].root, this.chefs[1].root);
 
-    // Mount transparent 2D overlay canvas for the floating virtual joystick
     this.joyCanvas = document.createElement('canvas');
     this.joyCanvas.className = 'joystick-overlay-canvas';
     this.canvas.parentElement?.appendChild(this.joyCanvas);
@@ -102,12 +108,12 @@ export class KitchenRenderer {
   }
 
   private updateCameraFraming(): void {
-    // Fit the 14.8 x 9.0 kitchen diorama with clean breathing room for top tickets and bottom-right controls
+    // Frame the full diorama cleanly above bottom controls and below top order rail
     const aspect = this.width / Math.max(1, this.height);
-    const zoomFactor = aspect < 1.62 ? 1.62 / aspect : 1.0;
-    const distScale = Math.min(1.52, Math.max(1.06, zoomFactor * 1.1));
-    this.baseCamPos.set(7.25, 13.0 * distScale, 4.1 + 8.6 * distScale);
-    this.lookTarget.set(7.25, 0.1, 3.85);
+    const zoomFactor = aspect < 1.66 ? 1.66 / aspect : 1.0;
+    const distScale = Math.min(1.56, Math.max(1.12, zoomFactor * 1.15));
+    this.baseCamPos.set(7.0, 13.6 * distScale, 4.1 + 9.0 * distScale);
+    this.lookTarget.set(7.0, 0.1, 3.9);
   }
 
   ingestEvents(events: GameEvent[]): void {
@@ -124,27 +130,25 @@ export class KitchenRenderer {
     this.lastRenderMs = nowMs;
     const nowSec = nowMs / 1000;
 
-    // Ensure 3D stage matches active level
     if (this.stage.levelId !== snapshot.levelId) {
       const level = getLevelById(snapshot.levelId);
       if (level) {
         const pal = THEME_PALETTES[level.theme];
         this.scene.background = new THREE.Color(pal.sky);
-        this.scene.fog = new THREE.Fog(pal.sky, 22, 46);
+        this.scene.fog = new THREE.Fog(pal.sky, 25, 52);
         this.hemiLight.color.setHex(pal.ambient);
         this.stage.buildForLevel(level);
       }
     }
 
     const activeSeat: 0 | 1 = snapshot.soloMode ? snapshot.activeSoloChef : localSeat;
+    const hasFire = snapshot.tiles.some((t) => t.onFire);
 
-    // Update 3D stage, chefs & particles
     this.stage.syncState(snapshot, activeSeat, dt, nowSec);
-    this.chefs[0].update(snapshot.chefs[0], activeSeat === 0, snapshot.soloMode, dt, nowSec);
-    this.chefs[1].update(snapshot.chefs[1], activeSeat === 1, snapshot.soloMode, dt, nowSec);
+    this.chefs[0].update(snapshot.chefs[0], activeSeat === 0, snapshot.soloMode, hasFire, dt, nowSec);
+    this.chefs[1].update(snapshot.chefs[1], activeSeat === 1, snapshot.soloMode, hasFire, dt, nowSec);
     this.fx.update(snapshot, dt);
 
-    // Apply subtle Overcooked damped camera shake on bumps/fires/expired orders
     const shake = this.fx.shakeIntensity;
     const sx = shake > 0 ? (Math.random() - 0.5) * shake * 0.65 : 0;
     const sy = shake > 0 ? (Math.random() - 0.5) * shake * 0.45 : 0;
@@ -166,13 +170,13 @@ export class KitchenRenderer {
     ctx.arc(joystick.originX, joystick.originY, 54, 0, Math.PI * 2);
     ctx.fillStyle = 'rgba(255, 248, 235, 0.2)';
     ctx.fill();
-    ctx.strokeStyle = 'rgba(255, 255, 255, 0.65)';
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.7)';
     ctx.lineWidth = 3;
     ctx.stroke();
 
     ctx.beginPath();
     ctx.arc(joystick.knobX, joystick.knobY, 25, 0, Math.PI * 2);
-    ctx.fillStyle = 'rgba(255, 214, 102, 0.85)';
+    ctx.fillStyle = 'rgba(255, 214, 102, 0.88)';
     ctx.fill();
     ctx.strokeStyle = '#ffffff';
     ctx.lineWidth = 3;

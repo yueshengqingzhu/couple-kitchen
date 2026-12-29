@@ -6,14 +6,13 @@ import {
   getLevelById,
   type ApronColor,
   type ChefAppearance,
-  type DishComponent,
-  type DishId,
   type EmoteId,
   type GameSnapshot,
   type HatStyle,
   type MatchSummary,
   type RoomState,
 } from '@couple-kitchen/shared';
+import { COMP_BADGES, DISH_SVGS } from './foodIcons.js';
 
 const PROFILE_KEY = 'ck_player_profile';
 const STARS_KEY = 'ck_level_stars';
@@ -26,35 +25,6 @@ const HATS: Array<{ id: HatStyle; icon: string; label: string }> = [
   { id: 'bear_ears', icon: '🐻', label: '熊耳' },
   { id: 'bow', icon: '🎀', label: '蝴蝶结' },
 ];
-
-const DISH_ICONS: Record<DishId, string> = {
-  classic_burger: '🍔',
-  garden_burger: '🍔',
-  tomato_egg_rice: '🍛',
-  tomato_egg_soup: '🍲',
-  salmon_sushi: '🍣',
-  cucumber_roll: '🍙',
-  combo_sushi: '🍱',
-  tomato_beef_hotpot: '🥘',
-  mushroom_shrimp_hotpot: '🍲',
-  deluxe_hotpot: '🫕',
-};
-
-const COMP_LABELS: Record<DishComponent, string> = {
-  bun: '🍞面包',
-  nori: '🌿海苔',
-  lettuce_chopped: '🥬切生菜',
-  tomato_chopped: '🍅切番茄',
-  salmon_chopped: '🐟切三文鱼',
-  cucumber_chopped: '🥒切黄瓜',
-  patty_cooked: '🥩煎肉饼',
-  rice_cooked: '🍚米饭',
-  stir_fry_tomato_egg: '🍳炒番茄蛋',
-  tomato_egg_soup: '🍲蛋花汤',
-  tomato_beef_hotpot: '🥩番茄肥牛',
-  mushroom_shrimp_hotpot: '🍄菌菇虾滑',
-  deluxe_hotpot: '🦐全家福锅',
-};
 
 function interactHintIcon(hint: string): string {
   if (hint.includes('切菜')) return '🔪';
@@ -558,7 +528,7 @@ export class UIController {
         head.className = 'ticket-head';
         const iconSpan = document.createElement('span');
         iconSpan.className = 'ticket-dish-icon';
-        iconSpan.textContent = DISH_ICONS[ord.dishId];
+        iconSpan.innerHTML = DISH_SVGS[ord.dishId];
         const nameDiv = document.createElement('div');
         nameDiv.className = 'ticket-name';
         nameDiv.textContent = recipe.name;
@@ -567,9 +537,13 @@ export class UIController {
         const ingsDiv = document.createElement('div');
         ingsDiv.className = 'ticket-ings';
         for (const comp of recipe.requiredItems) {
+          const badge = COMP_BADGES[comp];
           const chip = document.createElement('span');
           chip.className = 'ing-chip';
-          chip.textContent = COMP_LABELS[comp];
+          const dot = document.createElement('span');
+          dot.className = 'ing-dot';
+          dot.style.background = badge.dot;
+          chip.append(dot, document.createTextNode(badge.label));
           ingsDiv.appendChild(chip);
         }
 
