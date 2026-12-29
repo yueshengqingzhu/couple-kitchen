@@ -367,4 +367,18 @@ describe('KitchenSimulation throwing, floor items, conveyors, emotes, solo & tit
     const throwEv = stepSeconds(sim, 0.35);
     expect(throwEv.some((e) => e.type === 'portal_warp')).toBe(true);
   });
+
+  it('glides with low-friction momentum on Level 8 glacial ice tiles after releasing movement input', () => {
+    const sim = new KitchenSimulation(getLevelById(8)!, [PLAYERS[0], PLAYERS[1]], { rngSeed: 1 });
+    // Stand on ice bridge at (4.5, 2.5) and skate right
+    sim.debugSetChefPosition(0, 4.5, 2.5, 1, 0);
+    sim.setPlayerInput(0, { ...IDLE, moveX: 1 });
+    stepSeconds(sim, 0.4);
+    const xAtRelease = sim.getSnapshot().chefs[0].x;
+
+    // Release input -> chef should keep gliding forward across the ice!
+    sim.setPlayerInput(0, IDLE);
+    stepSeconds(sim, 0.25);
+    expect(sim.getSnapshot().chefs[0].x).toBeGreaterThan(xAtRelease + 0.15);
+  });
 });

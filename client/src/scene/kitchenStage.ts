@@ -20,6 +20,8 @@ import {
   createCrateTexture,
   createFloorTexture,
   createHighwayTexture,
+  createIceTexture,
+  createLavaTexture,
   createNeonSignTexture,
   createRunnerRugTexture,
   createServingStripeTexture,
@@ -321,7 +323,7 @@ export class KitchenStage3D {
       envMapIntensity: 0.35,
     });
 
-    this.waterTexture = createWaterTexture();
+    this.waterTexture = level.theme === 'volcano' ? createLavaTexture() : createWaterTexture();
     this.servingTexture = createServingStripeTexture();
 
     for (const tile of level.tiles) {
@@ -530,6 +532,23 @@ export class KitchenStage3D {
 
     if (tile.type === 'floor' || tile.type === 'highway') return;
 
+    // Slippery translucent Glacier Ice sheet!
+    if (tile.type === 'ice') {
+      const iceMat = new THREE.MeshStandardMaterial({
+        map: createIceTexture(),
+        roughness: 0.08,
+        metalness: 0.12,
+        transparent: true,
+        opacity: 0.92,
+        envMapIntensity: 1.35,
+      });
+      const slab = new THREE.Mesh(new RoundedBoxGeometry(1.0, 0.09, 1.0, 2, 0.025), iceMat);
+      slab.position.set(cx, 0.045, cz);
+      slab.receiveShadow = true;
+      this.root.add(slab);
+      return;
+    }
+
     // Glowing swirling 3D Quantum Portal pads (Blue & Orange paired teleporters!)
     if (tile.type === 'portal') {
       const isBlue = tile.portalColor !== 'orange';
@@ -663,13 +682,16 @@ export class KitchenStage3D {
     }
 
     if (tile.type === 'river') {
+      const isLava = level.theme === 'volcano';
       const waterMat = new THREE.MeshStandardMaterial({
         map: this.waterTexture!,
-        roughness: 0.14,
-        metalness: 0.18,
-        transparent: true,
-        opacity: 0.92,
-        envMapIntensity: 1.25,
+        emissive: isLava ? new THREE.Color(0xff4500) : new THREE.Color(0x000000),
+        emissiveIntensity: isLava ? 0.78 : 0,
+        roughness: isLava ? 0.35 : 0.14,
+        metalness: isLava ? 0.08 : 0.18,
+        transparent: !isLava,
+        opacity: isLava ? 1 : 0.92,
+        envMapIntensity: isLava ? 0.5 : 1.25,
       });
       const water = new THREE.Mesh(G_BOX, waterMat);
       water.scale.set(1.04, 0.16, 1.04);
@@ -677,7 +699,7 @@ export class KitchenStage3D {
       water.receiveShadow = true;
       this.root.add(water);
 
-      const logMat = clayMat(0x6d4727, { roughness: 0.72 });
+      const logMat = isLava ? clayMat(0x2b2424, { roughness: 0.85 }) : clayMat(0x6d4727, { roughness: 0.72 });
       for (const side of [-0.47, 0.47]) {
         const log = new THREE.Mesh(G_CYL, logMat);
         log.rotation.x = Math.PI / 2;

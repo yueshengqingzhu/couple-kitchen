@@ -395,6 +395,7 @@ export class UIController {
     this.localSeat = localSeat;
 
     if (room.phase === 'lobby') {
+      this.hudOrders.innerHTML = '';
       this.screenHome.classList.add('hidden');
       this.screenLobby.classList.remove('hidden');
       this.screenGame.classList.add('hidden');
@@ -503,6 +504,11 @@ export class UIController {
         else this.showToast('由房主切换关卡哦');
       });
       levelList.appendChild(card);
+      if (room.levelId === lvl.id) {
+        requestAnimationFrame(() =>
+          card.scrollIntoView({ behavior: 'smooth', inline: 'center', block: 'nearest' })
+        );
+      }
     }
 
     const me = room.players.find((p) => p.seat === localSeat);
@@ -565,24 +571,26 @@ export class UIController {
       ? `扔${INGREDIENT_META[chef.holding!.kind === 'ingredient' ? chef.holding!.ingredient : 'tomato'].label}`
       : '冲刺';
 
-    // Reconcile hanging Overcooked paper order tickets in place by order.id
-    const activeIds = new Set(snapshot.orders.map((o) => o.id));
+    // Reconcile hanging Overcooked paper order tickets in place by unique match+dish key
+    const orderKey = (o: { id: string; dishId: string }) => `${snapshot.levelId}:${o.id}:${o.dishId}`;
+    const activeKeys = new Set(snapshot.orders.map(orderKey));
     for (const child of Array.from(this.hudOrders.children)) {
-      const id = (child as HTMLElement).dataset.orderId;
-      if (!id || !activeIds.has(id)) child.remove();
+      const k = (child as HTMLElement).dataset.orderKey;
+      if (!k || !activeKeys.has(k)) child.remove();
     }
 
     for (let idx = 0; idx < snapshot.orders.length; idx++) {
       const ord = snapshot.orders[idx];
+      const key = orderKey(ord);
       const recipe = DISH_RECIPES[ord.dishId];
       const pct = Math.max(0, Math.min(100, (ord.timeRemaining / ord.maxTime) * 100));
       const barColor = pct > 50 ? '#2ec4b6' : pct > 25 ? '#ffbe0b' : '#e63946';
 
-      let ticket = this.hudOrders.querySelector<HTMLElement>(`[data-order-id="${ord.id}"]`);
+      let ticket = this.hudOrders.querySelector<HTMLElement>(`[data-order-key="${key}"]`);
       if (!ticket) {
         ticket = document.createElement('div');
         ticket.className = 'order-ticket';
-        ticket.dataset.orderId = ord.id;
+        ticket.dataset.orderKey = key;
 
         const prioBadge = document.createElement('span');
         prioBadge.className = 'priority-pill';

@@ -2,8 +2,8 @@ import { describe, it, expect } from 'vitest';
 import { LEVELS, getLevelById } from '../src/levels';
 import { DISH_RECIPES } from '../src/recipes';
 
-describe('7 kitchen levels', () => {
-  it('defines all 7 named levels with 180s duration and ascending 1/2/3 star thresholds', () => {
+describe('12 kitchen levels', () => {
+  it('defines all 12 named levels with 180s duration and ascending 1/2/3 star thresholds', () => {
     expect(LEVELS.map((l) => l.name)).toEqual([
       '恋爱汉堡屋',
       '隔岸传菜摊',
@@ -12,6 +12,11 @@ describe('7 kitchen levels', () => {
       '夜市大排档',
       '极速双卡车',
       '量子传送门厨房',
+      '冰川滑冰厨房',
+      '双轨寿司工厂',
+      '熔岩火山烤房',
+      '迷宫点心茶楼',
+      '终极分手大乱斗',
     ]);
     for (const lvl of LEVELS) {
       expect(lvl.durationSec).toBe(180);
@@ -30,7 +35,7 @@ describe('7 kitchen levels', () => {
       expect(types.has('sink')).toBe(true);
       expect(types.has('trash')).toBe(true);
       expect(types.has('chopping')).toBe(true);
-      expect(types.has('stove')).toBe(true);
+      expect(types.has('stove') || types.has('oven')).toBe(true);
       expect(lvl.initialItems.some((i) => i.item.kind === 'extinguisher')).toBe(true);
       expect(lvl.initialItems.filter((i) => i.item.kind === 'plate').length).toBeGreaterThanOrEqual(3);
 
@@ -70,13 +75,33 @@ describe('7 kitchen levels', () => {
 
     const l7 = getLevelById(7)!;
     expect(l7.tiles.filter((t) => t.type === 'portal').length).toBe(4);
+
+    const l8 = getLevelById(8)!;
+    expect(l8.tiles.filter((t) => t.type === 'ice').length).toBeGreaterThanOrEqual(12);
+
+    const l9 = getLevelById(9)!;
+    expect(l9.tiles.filter((t) => t.type === 'conveyor').length).toBeGreaterThanOrEqual(16);
+
+    const l10 = getLevelById(10)!;
+    expect(l10.tiles.filter((t) => t.type === 'oven').length).toBe(3);
+    expect(l10.tiles.some((t) => t.type === 'pressure_plate')).toBe(true);
+
+    const l11 = getLevelById(11)!;
+    expect(l11.tiles.filter((t) => t.type === 'portal').length).toBe(4);
+
+    const l12 = getLevelById(12)!;
+    expect(l12.tiles.some((t) => t.type === 'ice')).toBe(true);
+    expect(l12.tiles.some((t) => t.type === 'portal')).toBe(true);
+    expect(l12.tiles.some((t) => t.type === 'conveyor')).toBe(true);
+    expect(l12.tiles.some((t) => t.type === 'oven')).toBe(true);
   });
 
   it('ensures every floor tile in every level is reachable from at least one chef spawn (Review #3)', () => {
     for (const lvl of LEVELS) {
       const floorMap = new Map<string, boolean>();
       for (const t of lvl.tiles) {
-        if (t.type === 'floor' || t.type === 'pressure_plate' || t.type === 'portal') floorMap.set(`${t.x},${t.y}`, true);
+        if (t.type === 'floor' || t.type === 'pressure_plate' || t.type === 'portal' || t.type === 'ice')
+          floorMap.set(`${t.x},${t.y}`, true);
       }
       const visited = new Set<string>();
       const queue = lvl.spawns.map((s) => ({ x: s.x, y: s.y }));

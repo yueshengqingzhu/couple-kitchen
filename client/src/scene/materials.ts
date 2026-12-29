@@ -164,6 +164,86 @@ export const THEME_PALETTES: Record<LevelTheme, Theme3DPalette> = {
     windowGlow: 0x90e0ef,
     signText: '量子传送门厨房',
   },
+  ice: {
+    sky: 0x16324f,
+    ambient: 0xe2f4ff,
+    floorA: '#d9effa',
+    floorB: '#bfe2f5',
+    butcherA: '#8ecae6',
+    butcherB: '#6eb7db',
+    cabinetBase: '#219ebc',
+    cabinetDark: '#126782',
+    wallTile: '#edf8ff',
+    wallWainscot: '#3d6b8e',
+    trim: 0x1d4e6f,
+    accent: 0x90e0ef,
+    awningA: '#0096c7',
+    awningB: '#ffffff',
+    surroundA: '#c4e4f7',
+    surroundB: '#a6d4f0',
+    windowGlow: 0xcaf0f8,
+    signText: '冰川滑冰厨房',
+  },
+  volcano: {
+    sky: 0x240b09,
+    ambient: 0xffd5b8,
+    floorA: '#594a47',
+    floorB: '#4a3d3a',
+    butcherA: '#a35629',
+    butcherB: '#85431c',
+    cabinetBase: '#9b2226',
+    cabinetDark: '#5e1114',
+    wallTile: '#5c4b47',
+    wallWainscot: '#3b2420',
+    trim: 0x291512,
+    accent: 0xff5400,
+    awningA: '#e85d04',
+    awningB: '#ffba08',
+    surroundA: '#2e1613',
+    surroundB: '#210e0c',
+    windowGlow: 0xff9f1c,
+    signText: '熔岩火山烤房',
+  },
+  tea_house: {
+    sky: 0x142620,
+    ambient: 0xfff0d9,
+    floorA: '#e5d4b3',
+    floorB: '#d4be96',
+    butcherA: '#c48a47',
+    butcherB: '#a87032',
+    cabinetBase: '#2d6a4f',
+    cabinetDark: '#1b4332',
+    wallTile: '#f6eedc',
+    wallWainscot: '#5c3c24',
+    trim: 0x3b2414,
+    accent: 0xffd166,
+    awningA: '#2d6a4f',
+    awningB: '#ffd166',
+    surroundA: '#2f4f3c',
+    surroundB: '#233d2e',
+    windowGlow: 0xffe599,
+    signText: '迷宫点心茶楼',
+  },
+  finale: {
+    sky: 0x1a1230,
+    ambient: 0xfff3d1,
+    floorA: '#ede0c8',
+    floorB: '#dbc8a8',
+    butcherA: '#d4943f',
+    butcherB: '#ba7a29',
+    cabinetBase: '#6a2c70',
+    cabinetDark: '#471a4c',
+    wallTile: '#f7eedd',
+    wallWainscot: '#6b3b24',
+    trim: 0x3e1e10,
+    accent: 0xffd166,
+    awningA: '#e63946',
+    awningB: '#ffd166',
+    surroundA: '#2b1d45',
+    surroundB: '#201436',
+    windowGlow: 0xffe066,
+    signText: '终极分手大乱斗',
+  },
 };
 
 const matCache = new Map<string, THREE.MeshStandardMaterial>();
@@ -813,6 +893,76 @@ export function createHighwayTexture(): THREE.CanvasTexture {
   const tex = new THREE.CanvasTexture(canvas);
   tex.wrapS = THREE.RepeatWrapping;
   tex.wrapT = THREE.RepeatWrapping;
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
+export function createLavaTexture(): THREE.CanvasTexture {
+  const canvas = document.createElement('canvas');
+  canvas.width = 256;
+  canvas.height = 256;
+  const ctx = canvas.getContext('2d')!;
+
+  const grad = ctx.createLinearGradient(0, 0, 256, 256);
+  grad.addColorStop(0, '#c1121f');
+  grad.addColorStop(0.5, '#ff5400');
+  grad.addColorStop(1, '#dc2f02');
+  ctx.fillStyle = grad;
+  ctx.fillRect(0, 0, 256, 256);
+
+  // Glowing golden magma veins
+  ctx.strokeStyle = 'rgba(255, 214, 102, 0.85)';
+  ctx.lineWidth = 10;
+  for (let y = 24; y < 256; y += 64) {
+    ctx.beginPath();
+    ctx.moveTo(0, y);
+    ctx.bezierCurveTo(64, y - 18, 128, y + 22, 256, y);
+    ctx.stroke();
+  }
+
+  // Dark cooled volcanic crust islands
+  ctx.fillStyle = 'rgba(42, 16, 12, 0.45)';
+  for (const [cx, cy, r] of [[52, 60, 22], [180, 130, 26], [96, 200, 18], [210, 40, 16]]) {
+    ctx.beginPath();
+    ctx.arc(cx, cy, r, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.wrapS = THREE.RepeatWrapping;
+  tex.wrapT = THREE.RepeatWrapping;
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
+export function createIceTexture(): THREE.CanvasTexture {
+  const canvas = document.createElement('canvas');
+  canvas.width = 256;
+  canvas.height = 256;
+  const ctx = canvas.getContext('2d')!;
+
+  const grad = ctx.createLinearGradient(0, 0, 256, 256);
+  grad.addColorStop(0, '#caf0f8');
+  grad.addColorStop(0.5, '#90e0ef');
+  grad.addColorStop(1, '#ade8f4');
+  ctx.fillStyle = grad;
+  ctx.fillRect(0, 0, 256, 256);
+
+  // Crisp glossy specular ice streaks
+  ctx.strokeStyle = 'rgba(255, 255, 255, 0.72)';
+  ctx.lineWidth = 12;
+  ctx.beginPath();
+  ctx.moveTo(20, 210);
+  ctx.lineTo(210, 20);
+  ctx.moveTo(95, 240);
+  ctx.lineTo(240, 95);
+  ctx.stroke();
+
+  ctx.strokeStyle = 'rgba(72, 202, 228, 0.45)';
+  ctx.lineWidth = 5;
+  ctx.strokeRect(4, 4, 248, 248);
+
+  const tex = new THREE.CanvasTexture(canvas);
   tex.colorSpace = THREE.SRGBColorSpace;
   return tex;
 }

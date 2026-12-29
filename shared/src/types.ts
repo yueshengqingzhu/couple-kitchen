@@ -120,7 +120,8 @@ export type TileType =
   | 'highway'
   | 'pressure_plate'
   | 'bridge'
-  | 'portal';
+  | 'portal'
+  | 'ice';
 
 export type Direction = 'up' | 'down' | 'left' | 'right';
 
@@ -146,7 +147,18 @@ export interface TileState extends TileDef {
   platePressed?: boolean;
 }
 
-export type LevelTheme = 'burger' | 'river' | 'sushi' | 'hotpot' | 'nightmarket' | 'highway' | 'portal';
+export type LevelTheme =
+  | 'burger'
+  | 'river'
+  | 'sushi'
+  | 'hotpot'
+  | 'nightmarket'
+  | 'highway'
+  | 'portal'
+  | 'ice'
+  | 'volcano'
+  | 'tea_house'
+  | 'finale';
 
 export interface LevelDefinition {
   id: number;

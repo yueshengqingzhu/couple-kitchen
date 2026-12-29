@@ -418,6 +418,7 @@ export class KitchenSimulation {
       }
     }
 
+    const onIce = this.getTile(Math.floor(chef.x), Math.floor(chef.y))?.type === 'ice';
     let vx = 0;
     let vy = 0;
     if (chef.dashTimer > 0) {
@@ -425,8 +426,16 @@ export class KitchenSimulation {
       vx = chef.facingX * DASH_SPEED;
       vy = chef.facingY * DASH_SPEED;
     } else if (!chef.busyAction) {
-      vx = mx * BASE_SPEED;
-      vy = my * BASE_SPEED;
+      const targetVx = mx * (onIce ? BASE_SPEED * 1.18 : BASE_SPEED);
+      const targetVy = my * (onIce ? BASE_SPEED * 1.18 : BASE_SPEED);
+      if (onIce) {
+        const glide = Math.min(1, dt * 2.8);
+        vx = chef.vx + (targetVx - chef.vx) * glide;
+        vy = chef.vy + (targetVy - chef.vy) * glide;
+      } else {
+        vx = targetVx;
+        vy = targetVy;
+      }
     }
 
     const kb = this.knockback[seat];
@@ -451,7 +460,8 @@ export class KitchenSimulation {
   private isTileWalkable(tx: number, ty: number): boolean {
     const tile = this.getTile(tx, ty);
     if (!tile) return false;
-    if (tile.type === 'floor' || tile.type === 'pressure_plate' || tile.type === 'portal') return true;
+    if (tile.type === 'floor' || tile.type === 'pressure_plate' || tile.type === 'portal' || tile.type === 'ice')
+      return true;
     if (tile.type === 'bridge') return Boolean(tile.bridgeOpen);
     return false;
   }
@@ -553,7 +563,12 @@ export class KitchenSimulation {
               x: tile.x + 0.5,
               y: tile.y + 0.5,
               seat: chef.seat,
-              text: this.level.theme === 'highway' ? '掉高速路啦!' : '掉河里啦!',
+              text:
+                this.level.theme === 'highway'
+                  ? '掉高速路啦!'
+                  : this.level.theme === 'volcano'
+                    ? '掉岩浆里啦!'
+                    : '掉河里啦!',
             });
           }
         }
@@ -692,7 +707,8 @@ export class KitchenSimulation {
           tile.type === 'highway' ||
           tile.type === 'pressure_plate' ||
           tile.type === 'bridge' ||
-          tile.type === 'portal'
+          tile.type === 'portal' ||
+          tile.type === 'ice'
         )
           continue;
 

@@ -541,7 +541,7 @@ button {
 
 .level-list {
   display: grid;
-  grid-template-columns: repeat(7, minmax(126px, 1fr));
+  grid-template-columns: repeat(12, minmax(132px, 1fr));
   gap: 8px;
   overflow-x: auto;
   padding-bottom: 4px;
