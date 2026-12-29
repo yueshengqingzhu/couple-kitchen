@@ -1744,10 +1744,20 @@ export class KitchenStage3D {
       let entry = this.floorItemMeshes.get(fi.id);
       if (!entry || entry.sig !== sig) {
         if (entry) this.dynamicItemsGroup.remove(entry.group);
-        const group = buildItem3D(fi.item);
-        group.scale.setScalar(0.88);
-        this.dynamicItemsGroup.add(group);
-        entry = { sig, group };
+        const wrap = new THREE.Group();
+        const itemModel = buildItem3D(fi.item);
+        itemModel.scale.setScalar(0.88);
+        wrap.add(itemModel);
+        // Subtle pulsing golden locator ring so dropped items never get lost on the floor!
+        const locRing = new THREE.Mesh(
+          new THREE.RingGeometry(0.28, 0.38, 20),
+          new THREE.MeshBasicMaterial({ color: 0xffd166, transparent: true, opacity: 0.78, side: THREE.DoubleSide })
+        );
+        locRing.rotation.x = -Math.PI / 2;
+        locRing.position.y = -0.015;
+        wrap.add(locRing);
+        this.dynamicItemsGroup.add(wrap);
+        entry = { sig, group: wrap };
         this.floorItemMeshes.set(fi.id, entry);
       }
       entry.group.position.set(fi.x, 0.04, fi.y);

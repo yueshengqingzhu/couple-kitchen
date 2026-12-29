@@ -144,6 +144,11 @@ export class FxSystem3D {
         case 'deliver_success':
           this.spawnBurst(x, 1.3, z, 0xffd166, 18, 3.2, 0.12);
           this.spawnBurst(x, 1.3, z, 0x2ec4b6, 10, 2.4, 0.1);
+          if (ev.text?.includes('x3') || ev.text?.includes('x4')) {
+            // Celebratory Overcooked FEVER multi-color confetti fountain!
+            this.spawnBurst(x, 1.5, z, 0xff4d6d, 14, 3.8, 0.11);
+            this.spawnBurst(x, 1.5, z, 0x4cc9f0, 12, 3.6, 0.1);
+          }
           this.spawnPopup(x, 1.85, z, ev.text ?? '+60', '#2ec4b6');
           break;
         case 'deliver_fail':
@@ -184,6 +189,11 @@ export class FxSystem3D {
           this.spawnPopup(x, 2.2, z, ev.text ?? '🚛 卡车分合预警!', '#ff9f1c');
           this.addShake(0.22);
           break;
+        case 'heart_boost':
+          this.spawnBurst(x, 1.1, z, 0xff4d8d, 20, 3.2, 0.13);
+          this.spawnBurst(x, 1.3, z, 0xffb3c1, 14, 2.4, 0.11);
+          this.spawnPopup(x, 2.0, z, ev.text ?? '💕 甜蜜默契加速!', '#ff4d8d');
+          break;
         case 'invalid_combo':
           this.spawnPopup(x, 1.65, z, '配不上!', '#ff595e');
           break;
@@ -199,8 +209,22 @@ export class FxSystem3D {
     if (this.ambientAccum >= 0.085) {
       this.ambientAccum = 0;
 
-      // Chef continuous action FX (chopping crumbs, soap bubbles, extinguisher foam cone, dash trail, ice skate frost!)
+      // Chef continuous action FX (chopping crumbs, soap bubbles, extinguisher foam cone, dash trail, ice skate frost, heart aura!)
       for (const chef of snapshot.chefs) {
+        if ((snapshot.heartBoostTimer ?? 0) > 0 && Math.random() > 0.45) {
+          this.spawnSphere(
+            chef.x + (Math.random() - 0.5) * 0.55,
+            0.55 + Math.random() * 0.55,
+            chef.y + (Math.random() - 0.5) * 0.55,
+            (Math.random() - 0.5) * 0.4,
+            1.2 + Math.random() * 0.6,
+            (Math.random() - 0.5) * 0.4,
+            0.075,
+            Math.random() > 0.4 ? 0xff4d8d : 0xffccd5,
+            0.65,
+            { growRate: -0.04, opacity: 0.9 }
+          );
+        }
         const underTile = snapshot.tiles.find(
           (t) => t.x === Math.floor(chef.x) && t.y === Math.floor(chef.y)
         );

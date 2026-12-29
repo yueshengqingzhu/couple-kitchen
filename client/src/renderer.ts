@@ -31,6 +31,8 @@ export class KitchenRenderer {
 
   private baseCamPos = new THREE.Vector3(7, 13.8, 12.6);
   private lookTarget = new THREE.Vector3(7, 0.1, 3.85);
+  private camPanX = 0;
+  private camPanZ = 0;
 
   constructor(canvas: HTMLCanvasElement) {
     this.canvas = canvas;
@@ -189,11 +191,27 @@ export class KitchenRenderer {
     this.chefs[1].update(snapshot.chefs[1], activeSeat === 1, snapshot.soloMode, hasFire, dt, nowSec);
     this.fx.update(snapshot, dt);
 
+    // Subtle dynamic Overcooked parallax camera following the midpoint of both chefs!
+    const midX = (snapshot.chefs[0].x + snapshot.chefs[1].x) * 0.5 - 7.0;
+    const midZ = (snapshot.chefs[0].y + snapshot.chefs[1].y) * 0.5 - 4.0;
+    const wantPanX = Math.max(-0.42, Math.min(0.42, midX * 0.1));
+    const wantPanZ = Math.max(-0.28, Math.min(0.28, midZ * 0.08));
+    this.camPanX += (wantPanX - this.camPanX) * Math.min(1, dt * 3.5);
+    this.camPanZ += (wantPanZ - this.camPanZ) * Math.min(1, dt * 3.5);
+
     const shake = this.fx.shakeIntensity;
     const sx = shake > 0 ? (Math.random() - 0.5) * shake * 0.65 : 0;
     const sy = shake > 0 ? (Math.random() - 0.5) * shake * 0.45 : 0;
-    this.camera.position.set(this.baseCamPos.x + sx, this.baseCamPos.y + sy, this.baseCamPos.z);
-    this.camera.lookAt(this.lookTarget.x + sx * 0.4, this.lookTarget.y, this.lookTarget.z);
+    this.camera.position.set(
+      this.baseCamPos.x + this.camPanX + sx,
+      this.baseCamPos.y + sy,
+      this.baseCamPos.z + this.camPanZ
+    );
+    this.camera.lookAt(
+      this.lookTarget.x + this.camPanX * 0.6 + sx * 0.4,
+      this.lookTarget.y,
+      this.lookTarget.z + this.camPanZ * 0.6
+    );
 
     this.webgl.render(this.scene, this.camera);
     this.renderJoystickOverlay(joystick);

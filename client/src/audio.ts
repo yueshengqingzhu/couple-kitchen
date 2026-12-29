@@ -287,6 +287,14 @@ export class SoundEngine {
         this.tone(185, 0.34, 'sawtooth', 0.13, 0.34);
         this.tone(233, 0.34, 'sawtooth', 0.12, 0.34);
         break;
+      case 'heart_boost':
+        // Sweet magical ascending couple harp sparkle!
+        this.tone(523.25, 0.1, 'sine', 0.14, 0);
+        this.tone(659.25, 0.1, 'sine', 0.14, 0.06);
+        this.tone(783.99, 0.12, 'sine', 0.15, 0.12);
+        this.tone(1046.5, 0.22, 'triangle', 0.16, 0.18);
+        this.tone(1318.5, 0.26, 'sine', 0.15, 0.24);
+        break;
       case 'emote':
         this.tone(720, 0.07, 'sine', 0.12, 0, 1020);
         break;

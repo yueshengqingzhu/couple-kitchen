@@ -50,6 +50,10 @@ function parseClientMessage(raw: unknown): ClientMessage | null {
       if (typeof raw.levelId !== 'number' || !Number.isInteger(raw.levelId)) return null;
       return { type: 'select_level', levelId: raw.levelId };
     }
+    case 'select_difficulty': {
+      if (raw.difficulty !== 'sweet' && raw.difficulty !== 'normal' && raw.difficulty !== 'chaos') return null;
+      return { type: 'select_difficulty', difficulty: raw.difficulty };
+    }
     case 'set_ready': {
       if (typeof raw.ready !== 'boolean') return null;
       return { type: 'set_ready', ready: raw.ready };
@@ -259,6 +263,12 @@ export function createGameServer(opts: GameServerOptions = {}) {
         }
         case 'select_level': {
           const res = roomManager.selectLevel(connId, msg.levelId);
+          if (!res.ok) send(ws, { type: 'error', message: res.error });
+          else broadcastRoom(res.room, { type: 'room_state', room: roomManager.toRoomState(res.room) });
+          break;
+        }
+        case 'select_difficulty': {
+          const res = roomManager.selectDifficulty(connId, msg.difficulty);
           if (!res.ok) send(ws, { type: 'error', message: res.error });
           else broadcastRoom(res.room, { type: 'room_state', room: roomManager.toRoomState(res.room) });
           break;

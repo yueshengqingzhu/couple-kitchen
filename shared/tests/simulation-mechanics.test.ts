@@ -391,4 +391,26 @@ describe('KitchenSimulation throwing, floor items, conveyors, emotes, solo & tit
     // Corner-slide assist should guide chef cleanly through the doorway past y > 3.2!
     expect(sim.getSnapshot().chefs[0].y).toBeGreaterThan(3.2);
   });
+
+  it('activates 6s Couple Heart Boost when sending ❤️ emote nearby and respects sweet/chaos difficulty timers', () => {
+    const sweetSim = new KitchenSimulation(getLevelById(1)!, [PLAYERS[0], PLAYERS[1]], {
+      rngSeed: 1,
+      difficulty: 'sweet',
+    });
+    expect(sweetSim.getSnapshot().timeRemaining).toBe(210);
+
+    const chaosSim = new KitchenSimulation(getLevelById(1)!, [PLAYERS[0], PLAYERS[1]], {
+      rngSeed: 1,
+      difficulty: 'chaos',
+    });
+    expect(chaosSim.getSnapshot().timeRemaining).toBe(150);
+
+    // Place both chefs close together and send emote 5 (❤️ 贴贴加油!)
+    sweetSim.debugSetChefPosition(0, 5.0, 2.5, 1, 0);
+    sweetSim.debugSetChefPosition(1, 5.8, 2.5, -1, 0);
+    sweetSim.setPlayerInput(0, { ...IDLE, emoteId: 5 });
+    const ev = sweetSim.step(1 / 30);
+    expect(ev.some((e) => e.type === 'heart_boost')).toBe(true);
+    expect(sweetSim.getSnapshot().heartBoostTimer).toBeGreaterThan(5.5);
+  });
 });

@@ -4,6 +4,7 @@ import {
   getLevelById,
   type ApronColor,
   type ChefAppearance,
+  type DifficultyMode,
   type GameEvent,
   type GameSnapshot,
   type HatStyle,
@@ -43,6 +44,7 @@ export interface ManagedRoom {
   code: string;
   phase: RoomPhase;
   levelId: number;
+  difficulty: DifficultyMode;
   hostSeat: 0 | 1;
   soloMode: boolean;
   seats: [SeatSlot | null, SeatSlot | null];
@@ -143,6 +145,7 @@ export class RoomManager {
       code: room.code,
       phase: room.phase,
       levelId: room.levelId,
+      difficulty: room.difficulty,
       hostSeat: room.hostSeat,
       soloMode: room.soloMode,
       players,
@@ -180,6 +183,7 @@ export class RoomManager {
       code,
       phase: 'lobby',
       levelId: 1,
+      difficulty: 'normal',
       hostSeat: 0,
       soloMode: false,
       seats: [slot, null],
@@ -294,6 +298,19 @@ export class RoomManager {
     return { ok: true, room: found.room };
   }
 
+  selectDifficulty(connId: string, difficulty: DifficultyMode): ActionResult {
+    const found = this.getRoomByConn(connId);
+    if (!found) return { ok: false, error: '未加入房间' };
+    if (found.seat !== found.room.hostSeat) {
+      return { ok: false, error: '只有房主可以切换难度模式' };
+    }
+    if (difficulty !== 'sweet' && difficulty !== 'normal' && difficulty !== 'chaos') {
+      return { ok: false, error: '难度模式无效' };
+    }
+    found.room.difficulty = difficulty;
+    return { ok: true, room: found.room };
+  }
+
   setReady(connId: string, ready: boolean): ActionResult {
     const found = this.getRoomByConn(connId);
     if (!found) return { ok: false, error: '未加入房间' };
@@ -332,7 +349,7 @@ export class RoomManager {
           { seat: 0, nickname: host.nickname, appearance: host.appearance },
           { seat: 1, nickname: `${host.nickname}(分身)`, appearance: partnerAppearance },
         ],
-        { soloMode: true }
+        { soloMode: true, difficulty: room.difficulty }
       );
     } else {
       if (activeSeats.length < 2) {
@@ -348,7 +365,7 @@ export class RoomManager {
           { seat: 0, nickname: room.seats[0]!.nickname, appearance: room.seats[0]!.appearance },
           { seat: 1, nickname: room.seats[1]!.nickname, appearance: room.seats[1]!.appearance },
         ],
-        { soloMode: false }
+        { soloMode: false, difficulty: room.difficulty }
       );
     }
 

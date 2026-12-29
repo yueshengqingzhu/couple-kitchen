@@ -91,6 +91,7 @@
             房间号 <strong id="lobby-room-code">----</strong>
           </div>
           <div class="total-stars-pill" id="lobby-total-stars">⭐ 0 / 36</div>
+          <div id="difficulty-picker" class="diff-picker" title="房主可切换厨房难度"></div>
           <button id="btn-copy-link" class="btn-arcade btn-mint btn-sm">🔗 复制邀请链接</button>
           <button id="btn-leave-room" class="btn-ghost-sm">退出房间</button>
         </header>
@@ -155,9 +156,23 @@
               <span id="hud-timer-text">03:00</span>
             </div>
 
+            <button id="btn-recipe-guide" class="hud-icon-btn" title="本关食谱图鉴">📖</button>
             <button id="btn-mute" class="hud-icon-btn" title="音效与音乐开关">🔊</button>
             <button id="btn-game-exit" class="hud-icon-btn" title="返回大厅">✕</button>
           </div>
+        </div>
+
+        <!-- Couple Heart Boost live banner -->
+        <div id="heart-boost-pill" class="heart-boost-pill hidden">💕 甜蜜默契加速 6s</div>
+
+        <!-- Non-blocking In-Game Level Recipe Atlas Card -->
+        <div id="recipe-atlas-card" class="recipe-atlas-card hidden">
+          <div class="recipe-atlas-head">
+            <strong id="recipe-atlas-title">📖 本关食谱图鉴</strong>
+            <button id="btn-close-recipe" class="recipe-close-btn">✕</button>
+          </div>
+          <div id="recipe-atlas-list" class="recipe-atlas-list"></div>
+          <div class="recipe-atlas-tip">💕 小技巧：靠近对象点击左下角 ❤️ 可触发 6 秒双人「甜蜜默契加速」！</div>
         </div>
 
         <!-- Bottom-left quick couple emote bar (cleanly out of right controls' way!) -->

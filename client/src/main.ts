@@ -100,7 +100,7 @@ const client = new GameClient({
       renderer.ingestEvents(events);
       for (const ev of events) {
         sound.play(ev.type);
-        if (ev.type === 'deliver_success') sound.vibrate([20, 30, 35]);
+        if (ev.type === 'deliver_success' || ev.type === 'heart_boost') sound.vibrate([20, 30, 35]);
         else if (ev.type === 'burn_fire' || ev.type === 'bump' || ev.type === 'bridge_drop') sound.vibrate([35, 25, 35]);
         else if (ev.type === 'portal_warp' || ev.type === 'dash' || ev.type === 'throw') sound.vibrate(18);
         else if (ev.type === 'pickup' || ev.type === 'chop_done') sound.vibrate(10);
@@ -165,6 +165,11 @@ const ui = new UIController(
     },
     onSelectLevel(levelId) {
       client.send({ type: 'select_level', levelId });
+    },
+    onSelectDifficulty(difficulty) {
+      sound.unlock();
+      sound.play('pickup');
+      client.send({ type: 'select_difficulty', difficulty });
     },
     onToggleReady() {
       sound.unlock();

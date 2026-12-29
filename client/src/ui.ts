@@ -6,6 +6,7 @@ import {
   getLevelById,
   type ApronColor,
   type ChefAppearance,
+  type DifficultyMode,
   type EmoteId,
   type GameSnapshot,
   type HatStyle,
@@ -16,6 +17,13 @@ import { COMP_BADGES, DISH_SVGS } from './foodIcons.js';
 
 const PROFILE_KEY = 'ck_player_profile';
 const STARS_KEY = 'ck_level_stars';
+const SCORES_KEY = 'ck_level_scores';
+
+const DIFFICULTIES: Array<{ id: DifficultyMode; label: string; tip: string }> = [
+  { id: 'sweet', label: '🥰 甜蜜', tip: '210秒 · 更慢糊锅 · 耐心更长' },
+  { id: 'normal', label: '🔥 经典', tip: '180秒 · 原汁原味胡闹厨房' },
+  { id: 'chaos', label: '💀 地狱', tip: '150秒 · 极速糊锅 · 1.25x高分' },
+];
 
 const COLORS: ApronColor[] = ['#ff7b7b', '#6ec6ff', '#ffd166', '#95d5b2', '#c792ea', '#ff9f68'];
 
@@ -68,6 +76,7 @@ export interface UIHandlers {
   onCreateRoom: (profile: PlayerProfile) => void;
   onJoinRoom: (code: string, profile: PlayerProfile) => void;
   onSelectLevel: (levelId: number) => void;
+  onSelectDifficulty: (difficulty: DifficultyMode) => void;
   onToggleReady: () => void;
   onStartMatch: (soloPractice: boolean) => void;
   onLeaveRoom: () => void;
@@ -148,6 +157,11 @@ export class UIController {
   private resultsOverlay = el<HTMLElement>('results-overlay');
   private roundBanner = el<HTMLElement>('round-banner');
   private finalTenVignette = el<HTMLElement>('final-ten-vignette');
+  private heartBoostPill = el<HTMLElement>('heart-boost-pill');
+  private recipeAtlasCard = el<HTMLElement>('recipe-atlas-card');
+  private recipeAtlasTitle = el<HTMLElement>('recipe-atlas-title');
+  private recipeAtlasList = el<HTMLElement>('recipe-atlas-list');
+  private currentAtlasLevelId = -1;
   private bannerTimers: number[] = [];
 
   constructor(handlers: UIHandlers, initialMuted: boolean) {
@@ -256,6 +270,27 @@ export class UIController {
         // ignore
       }
     }
+  }
+
+  private saveBestScore(levelId: number, score: number): { isNewRecord: boolean; bestScore: number } {
+    let map: Record<number, number> = {};
+    try {
+      const raw = localStorage.getItem(SCORES_KEY);
+      if (raw) map = JSON.parse(raw) as Record<number, number>;
+    } catch {
+      map = {};
+    }
+    const prev = map[levelId] ?? 0;
+    const isNewRecord = score > 0 && score > prev;
+    if (isNewRecord) {
+      map[levelId] = score;
+      try {
+        localStorage.setItem(SCORES_KEY, JSON.stringify(map));
+      } catch {
+        // ignore
+      }
+    }
+    return { isNewRecord, bestScore: Math.max(prev, score) };
   }
 
   showToast(message: string, durationMs = 2600): void {
@@ -381,7 +416,15 @@ export class UIController {
     });
 
     el<HTMLButtonElement>('btn-game-exit').addEventListener('click', () => {
+      this.recipeAtlasCard.classList.add('hidden');
       this.handlers.onReturnToLobby();
+    });
+
+    el<HTMLButtonElement>('btn-recipe-guide').addEventListener('click', () => {
+      this.recipeAtlasCard.classList.toggle('hidden');
+    });
+    el<HTMLButtonElement>('btn-close-recipe').addEventListener('click', () => {
+      this.recipeAtlasCard.classList.add('hidden');
     });
 
     this.btnEndEarly.addEventListener('click', () => {
@@ -413,6 +456,8 @@ export class UIController {
 
     if (room.phase === 'lobby') {
       this.hudOrders.innerHTML = '';
+      this.recipeAtlasCard.classList.add('hidden');
+      this.heartBoostPill.classList.add('hidden');
       this.screenHome.classList.add('hidden');
       this.screenLobby.classList.remove('hidden');
       this.screenGame.classList.add('hidden');
@@ -485,9 +530,25 @@ export class UIController {
     const starsMap = this.loadStars();
     const totalStars = LEVELS.reduce((acc, l) => acc + (starsMap[l.id] ?? 0), 0);
     el<HTMLElement>('lobby-total-stars').textContent = `⭐ ${totalStars} / ${LEVELS.length * 3}`;
+
+    const isHost = localSeat === room.hostSeat;
+    const diffPicker = el<HTMLElement>('difficulty-picker');
+    diffPicker.innerHTML = '';
+    const activeDiff: DifficultyMode = room.difficulty ?? 'normal';
+    for (const d of DIFFICULTIES) {
+      const btn = document.createElement('button');
+      btn.className = `diff-chip ${activeDiff === d.id ? 'active' : ''}`;
+      btn.textContent = d.label;
+      btn.title = d.tip;
+      btn.addEventListener('click', () => {
+        if (isHost) this.handlers.onSelectDifficulty(d.id);
+        else this.showToast('由房主切换厨房难度哦');
+      });
+      diffPicker.appendChild(btn);
+    }
+
     const levelList = el<HTMLElement>('level-list');
     levelList.innerHTML = '';
-    const isHost = localSeat === room.hostSeat;
     for (const lvl of LEVELS) {
       const best = starsMap[lvl.id] ?? 0;
       const starStr = '★'.repeat(best) + '☆'.repeat(3 - best);
@@ -563,9 +624,35 @@ export class UIController {
       this.hudCombo.classList.add('hidden');
     }
 
-    // Live 1/2/3 star progress bar
+    // Heart boost live banner
+    const hb = snapshot.heartBoostTimer ?? 0;
+    if (hb > 0.05) {
+      this.heartBoostPill.textContent = `💕 甜蜜默契加速 ${Math.ceil(hb)}s (+移速/+切洗)`;
+      this.heartBoostPill.classList.remove('hidden');
+    } else {
+      this.heartBoostPill.classList.add('hidden');
+    }
+
+    // Live 1/2/3 star progress bar & sync in-game Recipe Atlas card when level changes
     const lvl = getLevelById(snapshot.levelId);
     if (lvl) {
+      if (this.currentAtlasLevelId !== lvl.id) {
+        this.currentAtlasLevelId = lvl.id;
+        this.recipeAtlasTitle.textContent = `📖 ${lvl.name} · 食谱图鉴`;
+        this.recipeAtlasList.innerHTML = '';
+        for (const dishId of lvl.orderPool) {
+          const row = document.createElement('div');
+          row.className = 'recipe-atlas-row';
+          const ico = document.createElement('span');
+          ico.className = 'recipe-atlas-ico';
+          ico.innerHTML = DISH_SVGS[dishId];
+          const txt = document.createElement('div');
+          txt.className = 'recipe-atlas-txt';
+          txt.textContent = DISH_STEPS_HINT[dishId] ?? DISH_RECIPES[dishId].name;
+          row.append(ico, txt);
+          this.recipeAtlasList.appendChild(row);
+        }
+      }
       const [s1, s2, s3] = lvl.starThresholds;
       const stars = snapshot.score >= s3 ? 3 : snapshot.score >= s2 ? 2 : snapshot.score >= s1 ? 1 : 0;
       const pct = Math.min(100, (snapshot.score / s3) * 100);
@@ -678,11 +765,16 @@ export class UIController {
 
   showResults(summary: MatchSummary): void {
     this.saveBestStars(summary.levelId, summary.stars);
+    const { isNewRecord, bestScore } = this.saveBestScore(summary.levelId, summary.score);
+    this.recipeAtlasCard.classList.add('hidden');
     this.resultsOverlay.classList.remove('hidden');
 
     const egg = el<HTMLElement>('results-easter-egg');
     if (summary.duoEasterEggTitle) {
       egg.textContent = `✨ ${summary.duoEasterEggTitle} ✨`;
+      egg.classList.remove('hidden');
+    } else if (isNewRecord) {
+      egg.textContent = '🎉 打破本关历史最高分！ 🎉';
       egg.classList.remove('hidden');
     } else {
       egg.classList.add('hidden');
@@ -691,7 +783,7 @@ export class UIController {
     el<HTMLElement>('results-level-title').textContent = `${summary.levelName} · 营业结算`;
     el<HTMLElement>('results-stars').textContent = '★'.repeat(summary.stars) + '☆'.repeat(3 - summary.stars);
     el<HTMLElement>('results-score-line').textContent =
-      `总分 ${summary.score} ｜ 出餐 ${summary.ordersCompleted} 单 ｜ 漏单 ${summary.ordersMissed} ｜ 最高连击 x${Math.max(1, summary.maxCombo)}`;
+      `总分 ${summary.score}${isNewRecord ? ' (新纪录!)' : ` (纪录 ${bestScore})`} ｜ 出餐 ${summary.ordersCompleted} 单 ｜ 漏单 ${summary.ordersMissed} ｜ 最高连击 x${Math.max(1, summary.maxCombo)}`;
 
     const wrap = el<HTMLElement>('results-players');
     wrap.innerHTML = '';

@@ -13,6 +13,7 @@ import type {
   ChefAppearance,
   ChefState,
   CookwareItem,
+  DifficultyMode,
   Direction,
   DishId,
   FloorItem,
@@ -114,6 +115,7 @@ function idleInput(): PlayerInput {
 export class KitchenSimulation {
   readonly level: LevelDefinition;
   readonly soloMode: boolean;
+  readonly difficulty: DifficultyMode;
   private rng: () => number;
   private nextEntityId = 1;
 
@@ -122,6 +124,8 @@ export class KitchenSimulation {
   private score = 0;
   private combo = 0;
   private maxCombo = 0;
+  private heartBoostTimer = 0;
+  private heartBoostCooldown = 0;
   private ordersCompleted = 0;
   private ordersMissed = 0;
   private activeSoloChef: 0 | 1 = 0;
@@ -155,12 +159,18 @@ export class KitchenSimulation {
   constructor(
     level: LevelDefinition,
     players: [SimPlayerInit, SimPlayerInit],
-    opts?: { soloMode?: boolean; rngSeed?: number }
+    opts?: { soloMode?: boolean; rngSeed?: number; difficulty?: DifficultyMode }
   ) {
     this.level = level;
     this.soloMode = opts?.soloMode ?? false;
+    this.difficulty = opts?.difficulty ?? 'normal';
     this.rng = mulberry32(opts?.rngSeed ?? Date.now());
-    this.timeRemaining = level.durationSec;
+    this.timeRemaining =
+      this.difficulty === 'sweet'
+        ? level.durationSec + 30
+        : this.difficulty === 'chaos'
+          ? Math.max(120, level.durationSec - 30)
+          : level.durationSec;
 
     this.tiles = level.tiles.map((t) => ({
       ...t,
@@ -287,7 +297,11 @@ export class KitchenSimulation {
       this.activeSoloChef = this.activeSoloChef === 0 ? 1 : 0;
     }
 
-    // Handle emotes & decay emote timers
+    // Decay couple heart-boost & cooldown timers
+    if (this.heartBoostTimer > 0) this.heartBoostTimer = Math.max(0, this.heartBoostTimer - dt);
+    if (this.heartBoostCooldown > 0) this.heartBoostCooldown = Math.max(0, this.heartBoostCooldown - dt);
+
+    // Handle emotes & decay emote timers (+ trigger Couple Heart Boost when using ❤️ close together!)
     for (const seat of [0, 1] as const) {
       const chef = this.chefs[seat];
       if (chef.emote) {
@@ -305,6 +319,20 @@ export class KitchenSimulation {
           seat,
           text: EMOTE_DEFS[inp.emoteId].text,
         });
+        if (inp.emoteId === 5 && this.heartBoostCooldown <= 0) {
+          const dist = Math.hypot(this.chefs[0].x - this.chefs[1].x, this.chefs[0].y - this.chefs[1].y);
+          if (dist <= 2.2) {
+            this.heartBoostTimer = 6.0;
+            this.heartBoostCooldown = 18.0;
+            events.push({
+              type: 'heart_boost',
+              x: (this.chefs[0].x + this.chefs[1].x) / 2,
+              y: (this.chefs[0].y + this.chefs[1].y) / 2,
+              seat,
+              text: '💕 甜蜜默契加速!',
+            });
+          }
+        }
         inp.emoteId = null;
       }
     }
@@ -426,8 +454,10 @@ export class KitchenSimulation {
       vx = chef.facingX * DASH_SPEED;
       vy = chef.facingY * DASH_SPEED;
     } else if (!chef.busyAction) {
-      const targetVx = mx * (onIce ? BASE_SPEED * 1.18 : BASE_SPEED);
-      const targetVy = my * (onIce ? BASE_SPEED * 1.18 : BASE_SPEED);
+      const boostMul = this.heartBoostTimer > 0 ? 1.18 : 1.0;
+      const moveSpd = BASE_SPEED * boostMul * (onIce ? 1.18 : 1.0);
+      const targetVx = mx * moveSpd;
+      const targetVy = my * moveSpd;
       if (onIce) {
         const glide = Math.min(1, dt * 2.8);
         vx = chef.vx + (targetVx - chef.vx) * glide;
@@ -1120,7 +1150,8 @@ export class KitchenSimulation {
       const base = DISH_RECIPES[dishId].baseScore;
       const tip = Math.round(20 * Math.max(0, order.timeRemaining / order.maxTime));
       const multiplier = 1 + (this.combo - 1) * 0.25;
-      const gained = Math.round((base + tip) * multiplier);
+      const diffMul = this.difficulty === 'chaos' ? 1.25 : 1.0;
+      const gained = Math.round((base + tip) * multiplier * diffMul);
       this.score += gained;
       this.ordersCompleted++;
       this.stats[seat].dishesServed++;
@@ -1173,7 +1204,8 @@ export class KitchenSimulation {
         chef.busyTile = null;
         return;
       }
-      tile.item.chopProgress = Math.min(1, (tile.item.chopProgress ?? 0) + dt / CHOP_TIME);
+      const workMul = this.heartBoostTimer > 0 ? 1.25 : 1.0;
+      tile.item.chopProgress = Math.min(1, (tile.item.chopProgress ?? 0) + (dt * workMul) / CHOP_TIME);
       if (tile.item.chopProgress >= 1) {
         tile.item.state = 'chopped';
         tile.item.chopProgress = 1;
@@ -1191,7 +1223,8 @@ export class KitchenSimulation {
         chef.busyTile = null;
         return;
       }
-      tile.item.washProgress = Math.min(1, (tile.item.washProgress ?? 0) + dt / WASH_TIME);
+      const workMul = this.heartBoostTimer > 0 ? 1.25 : 1.0;
+      tile.item.washProgress = Math.min(1, (tile.item.washProgress ?? 0) + (dt * workMul) / WASH_TIME);
       if (tile.item.washProgress >= 1) {
         tile.item.dirty = false;
         tile.item.washProgress = 0;
@@ -1245,10 +1278,12 @@ export class KitchenSimulation {
             }
           }
         } else if (cw.state === 'cooked' && resolveCookwareResult(cw) !== null) {
+          const burnLimit =
+            this.difficulty === 'sweet' ? BURN_GRACE_TIME + 4.0 : this.difficulty === 'chaos' ? 4.5 : BURN_GRACE_TIME;
           cw.burnTimer += dt;
-          if (cw.burnTimer >= BURN_GRACE_TIME) {
+          if (cw.burnTimer >= burnLimit) {
             cw.state = 'burnt';
-            cw.burnTimer = BURN_GRACE_TIME;
+            cw.burnTimer = burnLimit;
             if (!tile.onFire) {
               tile.onFire = true;
               tile.fireSpreadTimer = 0;
@@ -1347,7 +1382,13 @@ export class KitchenSimulation {
     const pool = this.level.orderPool;
     const dishId: DishId = pool[Math.floor(this.rng() * pool.length)];
     const complexity = DISH_RECIPES[dishId].requiredItems.length;
-    const maxTime = complexity >= 3 ? 60 : 50;
+    const baseTime = complexity >= 3 ? 60 : 50;
+    const maxTime =
+      this.difficulty === 'sweet'
+        ? Math.round(baseTime * 1.25)
+        : this.difficulty === 'chaos'
+          ? Math.round(baseTime * 0.85)
+          : baseTime;
     this.orders.push({
       id: this.allocId('ord'),
       dishId,
@@ -1571,6 +1612,7 @@ export class KitchenSimulation {
       timeRemaining: this.timeRemaining,
       score: this.score,
       combo: this.combo,
+      heartBoostTimer: this.heartBoostTimer,
       soloMode: this.soloMode,
       activeSoloChef: this.activeSoloChef,
       chefs: [

@@ -299,7 +299,8 @@ export type GameEventType =
   | 'bridge_open'
   | 'bridge_drop'
   | 'portal_warp'
-  | 'truck_horn';
+  | 'truck_horn'
+  | 'heart_boost';
 
 export interface GameEvent {
   type: GameEventType;
@@ -310,12 +311,15 @@ export interface GameEvent {
   text?: string;
 }
 
+export type DifficultyMode = 'sweet' | 'normal' | 'chaos';
+
 export interface GameSnapshot {
   tick: number;
   levelId: number;
   timeRemaining: number;
   score: number;
   combo: number;
+  heartBoostTimer?: number;
   soloMode: boolean;
   activeSoloChef: 0 | 1;
   chefs: [ChefState, ChefState];
@@ -348,6 +352,7 @@ export interface RoomState {
   code: string;
   phase: RoomPhase;
   levelId: number;
+  difficulty?: DifficultyMode;
   hostSeat: 0 | 1;
   soloMode: boolean;
   players: LobbyPlayer[];
@@ -361,6 +366,7 @@ export type ClientMessage =
   | { type: 'join_room'; code: string; nickname: string; appearance: ChefAppearance; reconnectToken?: string }
   | { type: 'update_profile'; nickname: string; appearance: ChefAppearance }
   | { type: 'select_level'; levelId: number }
+  | { type: 'select_difficulty'; difficulty: DifficultyMode }
   | { type: 'set_ready'; ready: boolean }
   | { type: 'start_match'; soloPractice?: boolean }
   | { type: 'input'; input: PlayerInput }

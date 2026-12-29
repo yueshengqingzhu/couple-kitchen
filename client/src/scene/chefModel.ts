@@ -75,6 +75,7 @@ export class ChefRig3D {
   private neckScarf: THREE.Mesh;
   private nameSprite: THREE.Sprite;
   private emoteSprite: THREE.Sprite;
+  private soloArrowMesh: THREE.Mesh;
 
   private currentAppearanceKey = '';
   private currentName = '';
@@ -381,6 +382,17 @@ export class ChefRig3D {
     this.emoteSprite.visible = false;
     this.emoteSprite.renderOrder = 30;
     this.root.add(this.emoteSprite);
+
+    // Bobbing golden pointer cone above currently controlled chef in Solo Practice mode!
+    this.soloArrowMesh = new THREE.Mesh(
+      G_CONE,
+      clayMat(0xffd166, { emissive: 0xffb703, emissiveIntensity: 0.9, roughness: 0.25 })
+    );
+    this.soloArrowMesh.rotation.x = Math.PI;
+    this.soloArrowMesh.scale.set(0.16, 0.26, 0.16);
+    this.soloArrowMesh.position.set(0, 2.45, 0);
+    this.soloArrowMesh.visible = false;
+    this.root.add(this.soloArrowMesh);
   }
 
   private addMiniChefToque(parent: THREE.Object3D, yBase: number, scale = 0.62, tiltZ = 0.12): void {
@@ -738,6 +750,12 @@ export class ChefRig3D {
     const ringScale = isControlled ? 1.04 + Math.sin(nowSec * 6) * 0.05 : 0.92;
     this.ringMesh.scale.setScalar(ringScale);
     (this.ringMesh.material as THREE.MeshBasicMaterial).opacity = isControlled ? (soloMode ? 0.98 : 0.92) : 0.45;
+
+    this.soloArrowMesh.visible = soloMode && isControlled && !this.emoteSprite.visible;
+    if (this.soloArrowMesh.visible) {
+      this.soloArrowMesh.position.y = 2.4 + Math.sin(nowSec * 7) * 0.1;
+      this.soloArrowMesh.rotation.y = nowSec * 2.5;
+    }
 
     this.popImpulse = Math.max(0, this.popImpulse - dt * 6);
     const popStretch = Math.sin(this.popImpulse * Math.PI) * 0.16;
